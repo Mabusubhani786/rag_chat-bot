@@ -100,11 +100,19 @@ def chat(request: ChatRequest):
         )
 
     history = [(m.role, m.content) for m in request.history]
-    answer, sources = answer_question(
-        collection_name=session.collection_name,
-        question=request.question,
-        history=history,
-    )
+    try:
+        answer, sources = answer_question(
+            collection_name=session.collection_name,
+            question=request.question,
+            history=history,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 - surface provider errors cleanly
+        raise HTTPException(
+            status_code=502,
+            detail=f"LLM provider error: {exc}",
+        )
 
     session_store.add_message(
         session_id=request.session_id,
