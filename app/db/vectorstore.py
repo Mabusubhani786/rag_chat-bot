@@ -1,13 +1,14 @@
 import chromadb
+from chromadb.api.client import Client as ChromaClient
 from langchain_chroma import Chroma
 
 from app.config import settings
 from app.ingestion.embedder import get_embeddings
 
-_client: chromadb.PersistentClient | None = None
+_client: ChromaClient | None = None
 
 
-def _get_client() -> chromadb.PersistentClient:
+def _get_client() -> ChromaClient:
     global _client
     if _client is None:
         settings.chroma_dir.mkdir(parents=True, exist_ok=True)
