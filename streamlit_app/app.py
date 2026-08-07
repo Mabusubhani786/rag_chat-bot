@@ -7,6 +7,44 @@ API_BASE = os.getenv("API_BASE", "http://localhost:8000")
 
 st.set_page_config(page_title="RAG Document Chatbot", page_icon="📚", layout="wide")
 
+st.markdown(
+    """
+    <style>
+    :root {
+        --bw-bg: #000000;
+        --bw-panel: #111111;
+        --bw-border: #333333;
+        --bw-text: #ffffff;
+        --bw-muted: #bbbbbb;
+    }
+    .stApp { background-color: var(--bw-bg); color: var(--bw-text); }
+    .main .block-container { padding-top: 2rem; }
+    /* black-out panels, sidebars, inputs */
+    [data-testid="stSidebar"],
+    [data-testid="stSidebarContent"] > div { background-color: var(--bw-panel); }
+    .stTextInput input, .stTextArea textarea, .stFileUploader > section,
+    .stChatInput textarea {
+        background-color: var(--bw-panel) !important;
+        color: var(--bw-text) !important;
+        border: 1px solid var(--bw-border, #333333) !important;
+    }
+    /* chat bubbles: user black w/ white border, assistant white bg black text */
+    .stChatMessage [data-testid="stChatMessageContent"] {
+        border-radius: 10px; padding: 8px 12px;
+    }
+    .stChatMessage:has([data-testid="stChatMessageFooter"]) {
+        background-color: var(--bw-bg);
+    }
+    div[data-testid="stChatMessage"] { border: 1px solid var(--bw-border, #333333); border-radius: 12px; }
+    .stChatMessage.assistant > div { background-color: #ffffff; color: #000000; }
+    .stMarkdown p, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3,
+            .stCaption { color: var(--bw-text); }
+    .stCaption, [data-testid="stCaptionContainer"] { color: var(--bw-muted); }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 BACKEND_OK = False
 try:
     requests.get(f"{API_BASE}/health", timeout=3)
@@ -38,13 +76,19 @@ with st.sidebar:
     st.header("Session")
     st.code(st.session_state.session_id, language=None)
     st.header("Upload documents")
+    if "processed" not in st.session_state:
+        st.session_state.processed = set()
     uploaded = st.file_uploader(
         "PDF, DOCX or TXT",
         type=["pdf", "docx", "txt"],
         accept_multiple_files=True,
+        help="Upload one or more files — they are processed automatically.",
     )
-    if uploaded and st.button("Process files", type="primary"):
+    if uploaded:
         for f in uploaded:
+            if f.name in st.session_state.processed:
+                continue
+            st.session_state.processed.add(f.name)
             with st.spinner(f"Ingesting {f.name}..."):
                 try:
                     res = api_request(
@@ -55,12 +99,14 @@ with st.sidebar:
                     )
                     st.success(f"{res['filename']}: {res['chunk_count']} chunks indexed.")
                 except requests.HTTPError as exc:
+                    st.session_state.processed.discard(f.name)
                     detail = exc.response.json().get("detail", str(exc))
                     st.error(f"{f.name}: {detail}")
 
     if st.button("Start new session"):
         st.session_state.session_id = None
         st.session_state.messages = []
+        st.session_state.processed = set()
         st.rerun()
 
 for m in st.session_state.messages:

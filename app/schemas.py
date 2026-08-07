@@ -5,6 +5,10 @@ class SessionResponse(BaseModel):
     session_id: str
 
 
+class SessionListResponse(BaseModel):
+    sessions: list[str]
+
+
 class UploadResponse(BaseModel):
     session_id: str
     filename: str
@@ -39,3 +43,9 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
+
+
+class SessionDetailResponse(BaseModel):
+    session_id: str
+    files: list[str]
+    history: list[ChatMessage]

@@ -13,6 +13,8 @@ from app.schemas import (
     ChatResponse,
     DocumentListResponse,
     DocumentInfo,
+    SessionDetailResponse,
+    SessionListResponse,
     SessionResponse,
     UploadResponse,
 )
@@ -32,10 +34,19 @@ def create_session():
     return SessionResponse(session_id=session.session_id)
 
 
-@router.get("/session/{session_id}", response_model=SessionResponse)
+@router.get("/sessions", response_model=SessionListResponse)
+def list_sessions():
+    return SessionListResponse(sessions=session_store.list_sessions())
+
+
+@router.get("/session/{session_id}", response_model=SessionDetailResponse)
 def get_session(session_id: str):
-    session_store.require(session_id)
-    return SessionResponse(session_id=session_id)
+    session = session_store.require(session_id)
+    return SessionDetailResponse(
+        session_id=session.session_id,
+        files=sorted(session.files),
+        history=session.history,
+    )
 
 
 @router.post("/documents/upload", response_model=UploadResponse)
