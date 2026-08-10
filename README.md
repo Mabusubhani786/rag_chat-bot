@@ -19,36 +19,78 @@ AI-powered **Retrieval-Augmented Generation (RAG)** chatbot that lets users uplo
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| Language | Python 3.10+ |
-| Backend | FastAPI (REST + Swagger) |
-| AI framework | LangChain |
-| Frontend | Streamlit |
-| LLM | Google AI Studio API — Gemini (`gemini-2.5-flash`) |
-| Embeddings | Hugging Face — `BAAI/bge-small-en-v1.5` |
-| Vector database | Chroma (persistent) |
-| Session / history storage | SQLite (built into Python) via `app/session_store.py` |
-| Document parsing | PyPDF2 (PDF), python-docx (DOCX), native (TXT) |
-| Config / env | python-dotenv, virtual environment |
-| Version control | Git / GitHub |
+| Layer                     | Technology                                                |
+| ------------------------- | --------------------------------------------------------- |
+| Language                  | Python 3.10+                                              |
+| Backend                   | FastAPI (REST + Swagger)                                  |
+| AI framework              | LangChain                                                 |
+| Frontend                  | Streamlit                                                 |
+| LLM                       | Google AI Studio API — Gemini (`gemini-2.5-flash`)        |
+| Embeddings                | Hugging Face —`BAAI/bge-small-en-v1.5`                    |
+| Vector database           | Chroma (persistent)                                       |
+| Session / history storage | SQLite (built into Python) via`app/session_store.py`      |
+| Document parsing          | pypdf (PDF), python-docx (DOCX), native (TXT)             |
+| Chunking                  | `RecursiveCharacterTextSplitter` (~500 chars, 50 overlap) |
+| Config / env              | python-dotenv, virtual environment                        |
+| Version control           | Git / GitHub                                              |
+
+## End-to-End Flow
+
+```
+        ┌────────────────────────────────────────────────────────────┐
+        │                       STREAMLIT UI                       │
+        │        streamlit_app/app.py  (auto-upload + chat UI)      │
+        └───────────────┬──────────────────────────────┬────────────┘
+                        │  POST /api/documents/upload  │  POST /api/chat
+                        ▼                              ▼
+        ┌────────────────────────────────────────────────────────────┐
+        │                    FASTAPI BACKEND (app/)                 │
+        │                                                            │
+        │  Ingestion                         Query                  │
+        │  ─────────                         ───────                 │
+        │  save file (docs/<session_id>/)    embed question          │
+        │  parser ──► chunker ──► embedder   retriever (top-k=4)     │
+        │        │                              │                    │
+        │        ▼                              ▼                    │
+        │  Chroma (data/chroma/)  ◄──►  RAG chain (grounding)        │
+        │  per-session collection              │                     │
+        │        ▲                              ▼                    │
+        │  SQLite (data/ragchat.db)     Gemini LLM (gemini-2.5-flash)│
+        │  sessions · files · history           │                    │
+        └───────────────────────────────────────┼────────────────────┘
+                                                ▼
+                                  Answer + source snippets
+                                  (cited from uploaded docs)
+```
+
+The full journey:
+
+1. **Upload** — the UI posts a multipart file to `/api/documents/upload`; the file is saved to `docs/<session_id>/`.
+2. **Parse** — `app/ingestion/parser.py` extracts text by extension (`pypdf` for PDF, `python-docx` for DOCX, native for TXT).
+3. **Chunk** — `app/ingestion/chunker.py` splits text into overlapping segments (~500 chars, 50 overlap).
+4. **Embed & store** — `BAAI/bge-small-en-v1.5` maps each chunk to a vector; `app/db/vectorstore.py` writes them to the session's Chroma collection with `{filename, chunk_index}` metadata.
+5. **Ask** — the UI posts `{session_id, question, history}` to `/api/chat`.
+6. **Retrieve** — `app/rag/retriever.py` embeds the question and runs top-k (k=4) similarity search on the session collection.
+7. **Generate** — `app/rag/chain.py` injects the retrieved chunks + conversation history into a strict grounding prompt for Gemini, which answers only from context and cites sources.
+8. **Respond** — `/api/chat` returns `{answer, sources}`; the UI renders the answer with expandable source snippets and persists the turn to SQLite.
 
 ## Project Structure
 
 ```
 rag_chat-bot/
-├── PRD/                     # product requirements
-├── e2e/                     # implementation plan + documentation
+├── PRD/                     # product requirements (core_idea.txt)
+├── PLAN.md                  # end-to-end implementation plan
+├── e2e/                     # plan + documentation (PLAN.md, README.md)
 ├── requirements.txt
 ├── .env.example             # API key template (do NOT commit real .env)
 ├── app/                     # FastAPI backend
 │   ├── main.py              # app, CORS, router mount, /docs
-│   ├── config.py            # settings from .env
+│   ├── config.py            # settings from .env (key, models, chunk/top-k)
 │   ├── schemas.py           # Pydantic models
 │   ├── session_store.py     # SQLite-backed sessions, files, history
-│   ├── ingestion/           # parser, chunker, embedder
-│   ├── db/vectorstore.py    # persistent Chroma
-│   ├── rag/                 # llm, retriever, chain (grounding)
+│   ├── ingestion/           # parser (PDF/DOCX/TXT), chunker, embedder
+│   ├── db/vectorstore.py    # persistent Chroma, per-session collections
+│   ├── rag/                 # llm factory, retriever, grounding chain
 │   └── api/routes.py        # REST endpoints
 ├── streamlit_app/app.py     # Streamlit frontend (auto-upload + dark UI)
 ├── package.json             # npm wrapper scripts (setup/api/ui/...)
@@ -58,28 +100,46 @@ rag_chat-bot/
 └── docs/                    # uploaded documents (gitignored)
 ```
 
+## Configuration
+
+All settings come from `.env` (loaded by `app/config.py`) and are overridable:
+
+| Variable                       | Default                  | Description                             |
+| ------------------------------ | ------------------------ | --------------------------------------- |
+| `GOOGLE_API_KEY`               | —                        | Google AI Studio API key (primary)      |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | —                        | Fallback alias for the same key         |
+| `LLM_MODEL`                    | `gemini-2.5-flash`       | Gemini model used for generation        |
+| `EMBEDDING_MODEL`              | `BAAI/bge-small-en-v1.5` | Hugging Face embedding model            |
+| `CHUNK_SIZE`                   | `500`                    | Chunk size for the text splitter        |
+| `CHUNK_OVERLAP`                | `50`                     | Overlap between chunks                  |
+| `TOP_K`                        | `4`                      | Number of retrieved chunks per question |
+| `API_BASE`                     | `http://localhost:8000`  | Backend URL the Streamlit UI calls      |
+
 ## API Endpoints
 
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/session` | Create a new session |
-| GET | `/api/sessions` | List session IDs (persisted) |
-| GET | `/api/session/{id}` | Get a session's files + conversation history |
-| POST | `/api/documents/upload` | Upload a file (multipart) |
-| GET | `/api/documents/{session_id}` | List uploaded files |
-| POST | `/api/chat` | Ask a question (JSON) |
-| GET | `/health` | Health check |
+| Method | Path                          | Description                                  |
+| ------ | ----------------------------- | -------------------------------------------- |
+| POST   | `/api/session`                | Create a new session                         |
+| GET    | `/api/sessions`               | List session IDs (persisted)                 |
+| GET    | `/api/session/{id}`           | Get a session's files + conversation history |
+| POST   | `/api/documents/upload`       | Upload a file (multipart)                    |
+| GET    | `/api/documents/{session_id}` | List uploaded files                          |
+| POST   | `/api/chat`                   | Ask a question (JSON)                        |
+| GET    | `/health`                     | Health check                                 |
+
+Error semantics: unknown session → 404; unsupported/empty file → 400; chat before upload → 400; missing API key → 500; LLM provider failure → 502.
 
 Interactive documentation: http://localhost:8000/docs
 
 ## Setup
 
-### 1. Prerequisites
+### Prerequisites
 
 - Python **3.10** (the dependency pins target macOS x86_64 + Python 3.10)
+- Node.js / npm (only needed for the npm wrapper commands)
 - A **Google AI Studio** API key
 
-### 2. Create the virtual environment and install
+### Create the virtual environment and install
 
 ```bash
 python3.10 -m venv .venv
@@ -87,7 +147,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Configure the API key
+### Configure the API key
 
 ```bash
 cp .env.example .env
@@ -96,9 +156,9 @@ cp .env.example .env
 Then edit `.env` and set your key. Either variable is read:
 
 ```dotenv
-GOOGLE_GENERATIVE_AI_API_KEY=your_key_here
-# or
 GOOGLE_API_KEY=your_key_here
+# or
+GOOGLE_GENERATIVE_AI_API_KEY=your_key_here
 ```
 
 > ⚠️ Never overwrite your real `.env` with `.env.example` — it will wipe your key.
@@ -117,18 +177,12 @@ curl -s -X POST http://localhost:8000/api/chat \
 
 ## How to run
 
-### Prerequisites
-
-- Python **3.10** installed on your PATH
-- Node.js / npm (only needed for the npm wrapper commands)
-- A **Google AI Studio** API key (set in `.env`)
-
 ### One-time setup
 
 ```bash
 npm run setup              # creates .venv and installs requirements
 cp .env.example .env       # or: npm run env
-# edit .env and set GOOGLE_GENERATIVE_AI_API_KEY=your_key_here
+# edit .env and set GOOGLE_API_KEY=your_key_here
 ```
 
 ### Run (two terminals)
@@ -148,14 +202,14 @@ streamlit run streamlit_app/app.py --server.port 8501   # Terminal 2 - frontend
 
 ### Convenience aliases
 
-| Command | Does |
-|---|---|
-| `npm run setup` | create venv + install deps |
-| `npm run env` | create `.env` if missing (won't overwrite existing key) |
-| `npm run api` | start FastAPI backend (:8000) |
-| `npm run ui` | start Streamlit frontend (:8501) |
-| `npm run back:start` / `front:start` | explicit backend / frontend |
-| `npm run dev` | start just the backend |
+| Command                              | Does                                                   |
+| ------------------------------------ | ------------------------------------------------------ |
+| `npm run setup`                      | create venv + install deps                             |
+| `npm run env`                        | create`.env` if missing (won't overwrite existing key) |
+| `npm run api`                        | start FastAPI backend (:8000)                          |
+| `npm run ui`                         | start Streamlit frontend (:8501)                       |
+| `npm run back:start` / `front:start` | explicit backend / frontend                            |
+| `npm run dev`                        | start just the backend                                 |
 
 - Backend + Swagger UI: http://localhost:8000/docs
 - Streamlit app: http://localhost:8501
@@ -172,5 +226,5 @@ streamlit run streamlit_app/app.py --server.port 8501   # Terminal 2 - frontend
 ## Notes
 
 - The first run downloads the embedding model (~133MB) into the Hugging Face cache.
-- Dependency pins (`torch==2.2.2`, `transformers<5`, `numpy<2`) exist because macOS x86_64 + Python 3.10 only ships torch up to 2.2.2; `unstructured` was swapped for `python-docx` to avoid a broken `llvmlite` build.
-- See [e2e/README.md](e2e/README.md) for the full implementation plan, architecture, and decisions.
+- Dependency pins (`torch==2.2.2`, `transformers<5`, `numpy<2`) exist because macOS x86_64 + Python 3.10 only ships torch up to 2.2.2; `unstructured` was swapped for `python-docx` to avoid a broken `llvmlite` build, and PDF parsing uses `pypdf`.
+- See [e2e/README.md](e2e/README.md) for the full implementation plan, architecture, and decisions, and [PLAN.md](PLAN.md) for the end-to-end build plan.
