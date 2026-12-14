@@ -2332,7 +2332,7 @@ wheels = [
 ]
 
 [[package]]
-name = "rag-document-backend"
+name = "documind-backend"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

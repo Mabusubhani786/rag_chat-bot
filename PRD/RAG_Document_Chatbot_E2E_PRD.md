@@ -1,9 +1,9 @@
-# RAG Document Chatbot — End-to-End Product Requirements Document
+# DocuMind — End-to-End Product Requirements Document
 
 **Document type:** Product Requirements Document (PRD)  
 **Version:** 1.0  
 **Status:** Draft for review and approval  
-**Product:** RAG Document Chatbot  
+**Product:** DocuMind\
 **Scope:** Product requirements, logical architecture, end-to-end workflows, security, quality, operations, and release acceptance  
 **Technology stack:** Intentionally excluded
 
@@ -1087,6 +1087,8 @@ A failed critical condition blocks production approval. Exceptions require docum
 ---
 
 ## 18. Delivery Phases
+
+See the [E2E implementation plan](DocuMind_E2E_Implementation_Plan.md) for the current code status, remaining work, and verification evidence.
 
 Phases describe product capability and verification outcomes, not implementation technologies.
 

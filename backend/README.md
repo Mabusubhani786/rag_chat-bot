@@ -1,8 +1,8 @@
-# FastAPI backend
+# DocuMind backend
 
 The application uses `/api/v1`. The API and ingestion worker share durable data and can run as separate processes. Local mode uses SQLite and a deterministic lexical model.
 
-Firebase is the target production platform. The Firebase Admin connector can check Cloud Storage access. The API and worker still use the local and legacy Appwrite adapters for document processing. See the [production technology stack](../PRD/RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md).
+Firebase is the target production platform. The Firestore adapter stores application records, ingestion jobs, and vectors. The local original-file store keeps private file bytes in SQLite until a Cloud Storage adapter is available. See the [E2E implementation plan](../PRD/DocuMind_E2E_Implementation_Plan.md).
 
 ## Firebase Admin and Cloud Storage
 
@@ -83,7 +83,7 @@ Run `uv run pytest` from `backend/` to verify the API and ingestion workflow.
 5. Read `turn.accepted`, `turn.status`, and either `answer.completed` or `turn.failed` from the SSE stream. An accepted event includes the turn ID. Recover completed results with `GET /api/v1/turns/{id}` or resubmit with the same request ID. Before completion the API may return 404 for that turn ID.
 6. Read an authorized citation from `GET /api/v1/turns/{id}/citations/{chunk_id}`. Download its original with `GET /api/v1/documents/{document_id}/content`. Deleting a document immediately blocks retrieval and citation resolution. The worker then removes the file and passages.
 
-The worker accepts text PDFs, DOCX, and UTF-8 TXT. It preserves PDF page numbers and rejects unsupported, empty, encrypted, unreadable, or over-limit files. Gemini selects verbatim evidence. The server verifies each quote against the retrieved passage, persists the result, and sends the final SSE event. It abstains when evidence is insufficient or citation validation fails. A request with no explicit document scope searches the 40 newest eligible documents. Use explicit IDs to query older documents.
+The worker accepts text PDFs, DOCX, and UTF-8 TXT. It preserves PDF page numbers and rejects unsupported, empty, encrypted, unreadable, or over-limit files. The Firestore path uses the local lexical model to select verbatim evidence. The legacy Appwrite path can use Gemini for quote selection. The server verifies each quote against the retrieved passage, persists the result, and sends the final SSE event. It abstains when evidence is insufficient or citation validation fails. A request with no explicit document scope searches the 40 newest eligible documents. Use explicit IDs to query older documents.
 
 ## Legacy Appwrite environment
 
@@ -113,4 +113,4 @@ Rows are ordered by Appwrite's built-in creation time and ID. Each ingestion job
 
 ### Verification boundary
 
-Local tests verify the whole API-to-worker flow. Appwrite tests currently verify representative request shapes and permissions with mocked responses. A live Appwrite project, an approved Vertex deployment, and ClamAV are required to validate the production integration. The current worker polls durable registrations as the first implementation of D14. Appwrite event delivery, frontend authentication and Realtime, operational quotas, monitoring, backup/restore, and production capacity testing still require deployment work.
+Local tests exercise the API-to-worker flow. Appwrite tests verify representative request shapes and permissions with mocked responses. The current worker polls durable registrations. See the [verification ledger](../PRD/DocuMind_E2E_Implementation_Plan.md#verification-ledger) for current evidence and the remaining production checks.

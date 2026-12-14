@@ -6,7 +6,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empt
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 
-useHead({ title: "History · Document AI" });
+useHead({ title: "History · DocuMind" });
 const api = useConversationApi();
 const { data, isPending, isError, isFetching, fetchNextPage, hasNextPage, refetch } = useInfiniteQuery({
   queryKey: computed(() => ["conversations", ...api.scope.value]),

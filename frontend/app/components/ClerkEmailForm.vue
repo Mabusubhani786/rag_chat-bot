@@ -127,7 +127,7 @@ async function verifyCode() {
         {{ creatingAccount ? "Send sign-up code" : "Send verification code" }}
       </Button>
       <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-        <span>{{ creatingAccount ? "Already have an account?" : "New to Document AI?" }}</span>
+        <span>{{ creatingAccount ? "Already have an account?" : "New to DocuMind?" }}</span>
         <Button type="button" variant="link" size="sm" class="px-0 underline pointer-coarse:min-h-11" :disabled="disabled || pending" @click="changeMode">
           {{ creatingAccount ? "Sign in" : "Create an account" }}
         </Button>

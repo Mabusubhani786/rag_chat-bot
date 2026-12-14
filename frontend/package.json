@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "documind-frontend",
   "type": "module",
   "private": true,
   "scripts": {

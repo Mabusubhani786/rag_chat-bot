@@ -6,7 +6,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empt
 
 const route = useRoute();
 
-useHead({ title: "Document library · Document AI" });
+useHead({ title: "Document library · DocuMind" });
 </script>
 
 <template>

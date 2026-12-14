@@ -1,6 +1,6 @@
-# RAG Document Chatbot
+# DocuMind
 
-The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evidence-grounded answers with citations. It keeps document status and conversation history available across restarts. Local development uses SQLite and a deterministic retrieval model. The Nuxt frontend currently provides the Chat, Documents, History, and login screens. Uploads and chat can be exercised through the API while the frontend screens await integration.
+The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evidence-grounded answers with citations. It keeps document status and conversation history available across restarts. The Nuxt frontend connects Clerk sign-in, chat, and history. Document uploads and lifecycle actions are available through the API while the Documents screen awaits integration. See the [E2E implementation plan](PRD/DocuMind_E2E_Implementation_Plan.md).
 
 ## Project layout
 
@@ -14,7 +14,7 @@ The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evi
 
 The production design uses Clerk for identity, Cloud Firestore for application records and vector search, and Cloud Storage for private documents. FastAPI owns application access and processing status. See the [production technology stack](PRD/RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md).
 
-Clerk handles Google sign-in, and FastAPI verifies Clerk sessions. The backend can store workspace records and vectors in Firestore while keeping original files in local SQLite. See [Clerk and Firestore setup](backend/README.md#google-sign-in-with-clerk) and the [Firestore collection schema](PRD/Firestore_Collection_Schema.md).
+Clerk handles Google and email-code sign-in, and FastAPI verifies Clerk sessions. The backend can store workspace records and vectors in Firestore while keeping original files in local SQLite. See [Clerk and Firestore setup](backend/README.md#google-sign-in-with-clerk) and the [Firestore collection schema](PRD/Firestore_Collection_Schema.md).
 
 ## Local setup
 

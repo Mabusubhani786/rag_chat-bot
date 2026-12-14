@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 definePageMeta({ layout: "auth" });
-useHead({ title: "Log in · Document AI" });
+useHead({ title: "Log in · DocuMind" });
 const { clerk } = useRuntimeConfig().public;
 </script>
 

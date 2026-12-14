@@ -30,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.runtime = runtime
             yield
 
-    app = FastAPI(title="RAG Document API", version="1.0.0", lifespan=lifespan, max_body_size=32_768)
+    app = FastAPI(title="DocuMind API", version="1.0.0", lifespan=lifespan, max_body_size=32_768)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,

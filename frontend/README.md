@@ -1,4 +1,4 @@
-# Nuxt frontend
+# DocuMind frontend
 
 Install dependencies with `npm ci` and start the development server with `npm run dev`.
 

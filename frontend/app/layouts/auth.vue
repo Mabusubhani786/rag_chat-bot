@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
         <span class="grid size-9 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
           <Sparkles class="size-4" aria-hidden="true" />
         </span>
-        <span class="text-base lg:text-xl">Document AI</span>
+        <span class="text-base lg:text-xl">DocuMind</span>
       </div>
 
       <div class="hidden flex-1 flex-col justify-center gap-12 lg:flex">

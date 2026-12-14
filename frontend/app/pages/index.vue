@@ -76,7 +76,7 @@ async function submitDraft() {
   }
 }
 
-useHead({ title: "Chat · Document AI" });
+useHead({ title: "Chat · DocuMind" });
 </script>
 
 <template>

@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 definePageMeta({ key: route => route.path });
-useHead({ title: "Conversation · Document AI" });
+useHead({ title: "Conversation · DocuMind" });
 
 const id = String(useRoute().params.id);
 const path = `/conversations/${encodeURIComponent(id)}`;

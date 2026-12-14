@@ -1,6 +1,6 @@
-# RAG Document Chatbot — Production Technology Stack (v1.4)
+# DocuMind — Production Technology Stack (v1.4)
 
-**Product:** RAG Document Chatbot  
+**Product:** DocuMind\
 **Document type:** Production Technology Stack and Scalability Specification  
 **Version:** 1.4  
 **Status:** Draft for review and approval (Firebase revision, 14 December 2026)\

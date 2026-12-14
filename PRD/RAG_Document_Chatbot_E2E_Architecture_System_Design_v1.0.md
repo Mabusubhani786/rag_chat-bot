@@ -1,9 +1,9 @@
-# RAG Document Chatbot — End-to-End Architecture & System Design
+# DocuMind — End-to-End Architecture & System Design
 
 **Document type:** Architecture, System Design, End-to-End Flow, Security, Realtime & Notification Specification  
 **Version:** 1.0  
 **Status:** Draft for technical review and approval (Firebase revision, 14 December 2026)\
-**Product:** RAG Document Chatbot  
+**Product:** DocuMind\
 **Baseline:** `RAG_Document_Chatbot_E2E_PRD.md` v1.0 and `RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md`  
 **Architecture direction:** Nuxt 4 + Vue 3 + TypeScript + Tauri 2 + Clerk + Firebase + Python 3.12+ / FastAPI\
 **Scope:** System architecture, component responsibilities, data flow, lifecycle state machines, security controls, realtime updates, notifications, reliability, testing, and production acceptance.
@@ -1477,6 +1477,8 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 ---
 
 ## 17. Implementation Sequence
+
+The [E2E implementation plan](DocuMind_E2E_Implementation_Plan.md) maps these phases to the current implementation and acceptance gaps.
 
 ### Phase 0 — Architecture proof and decision closure
 

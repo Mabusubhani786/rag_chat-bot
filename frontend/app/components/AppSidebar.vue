@@ -36,12 +36,12 @@ function startConversation() {
     <SidebarHeader class="gap-2 px-3 py-2 group-data-[collapsible=icon]:px-1">
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton as-child tooltip="Document AI" class="gap-2 px-0 pointer-coarse:min-h-11 group-data-[collapsible=icon]:p-0! pointer-coarse:group-data-[collapsible=icon]:min-w-11">
-            <NuxtLink to="/" aria-label="Document AI home" @click="setOpenMobile(false)">
+          <SidebarMenuButton as-child tooltip="DocuMind" class="gap-2 px-0 pointer-coarse:min-h-11 group-data-[collapsible=icon]:p-0! pointer-coarse:group-data-[collapsible=icon]:min-w-11">
+            <NuxtLink to="/" aria-label="DocuMind home" @click="setOpenMobile(false)">
               <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
                 <Sparkles class="size-4 text-(--champagne-300)" aria-hidden="true" />
               </span>
-              <span class="text-sm font-semibold group-data-[collapsible=icon]:hidden">Document AI</span>
+              <span class="text-sm font-semibold group-data-[collapsible=icon]:hidden">DocuMind</span>
             </NuxtLink>
           </SidebarMenuButton>
         </SidebarMenuItem>
