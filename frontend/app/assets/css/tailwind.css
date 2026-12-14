@@ -224,3 +224,17 @@
     font: var(--type-body-m);
   }
 }
+
+@layer components {
+  .workspace-page {
+    @apply mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-7 sm:px-8 sm:py-10;
+  }
+
+  .workspace-page-header {
+    @apply flex flex-col gap-1.5 border-b pb-4;
+  }
+
+  .workspace-title {
+    @apply font-heading text-3xl leading-tight font-medium tracking-tight sm:text-4xl;
+  }
+}

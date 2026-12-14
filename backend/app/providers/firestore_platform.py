@@ -18,8 +18,8 @@ from google.cloud.firestore_v1.vector_query import VectorQuery
 
 from app.core.errors import AppError, missing, unavailable
 from app.modules.notifications import document_notification
-from app.providers.contracts import Originals, Record, RecordT, table_for
-from app.schemas import Actor, Document, Job, Notification, Passage, Turn, now
+from app.providers.contracts import Originals, Record, RecordT, add_attachment, table_for
+from app.schemas import Actor, Conversation, Document, Job, Notification, Passage, Turn, now
 
 VISIBLE_STATUSES = ("queued", "processing", "ready", "failed", "deleting")
 PENDING_STATUSES = ("queued", "processing", "deleting")
@@ -220,6 +220,12 @@ class FirestorePlatform:
         if document.revision == 0:
             if current is not None:
                 return False
+            if document.conversation_id is not None:
+                parent_reference = self.client.collection("conversations").document(document.conversation_id)
+                data = parent_reference.get(transaction=transaction, timeout=self.timeout).to_dict()
+                parent = Conversation.model_validate({**data, "id": document.conversation_id}) if data else None
+                updated = add_attachment(parent, document)
+                transaction.update(parent_reference, {"attachment_ids": updated.attachment_ids})
             transaction.create(reference, document.model_dump(exclude={"id"}))
         else:
             if current is None or current.get("owner_id") != document.owner_id or (

@@ -288,6 +288,61 @@ def test_request_limits_and_ownership_fields(client: TestClient, settings: Setti
     assert response.headers["X-Request-ID"] == response.json()["request_id"]
 
 
+def test_upload_at_50_mib_and_reject_one_byte_over(client: TestClient, settings: Settings) -> None:
+    limit = 50 * 1024 * 1024
+    assert settings.max_upload_bytes == limit
+    content = NOTE.ljust(limit, b" ")
+    identifier = upload(client, "large.txt", content)
+
+    rejected = client.post(
+        "/api/v1/documents/upload", files={"file": ("oversize.txt", content + b" ")}, headers=ALICE
+    )
+    assert rejected.status_code == 413
+
+    worker(settings)
+    document = client.get(f"/api/v1/documents/{identifier}", headers=ALICE).json()
+    assert document["status"] == "ready"
+    assert document["size"] == limit
+
+
+def test_chat_attachment_scope_transcript_and_audit_survive_restart(client: TestClient, settings: Settings) -> None:
+    chat_id, other_id = conversation(client), conversation(client)
+    path = f"/api/v1/conversations/{chat_id}/documents"
+    file = {"file": ("orchids.txt", NOTE)}
+    assert client.post(path + "/upload", files=file, headers=BOB).status_code == 404
+    uploaded = client.post(path + "/upload", files=file, headers=ALICE)
+    assert uploaded.status_code == 202
+    document_id = uploaded.json()["id"]
+    payload = {"question": QUESTION, "request_id": "after-ingestion"}
+    assert events(submit(client, chat_id, payload))["turn.failed"]["code"] == "attachments_unavailable"
+    worker(settings)
+    assert events(submit(client, other_id, payload))["answer.completed"]["abstained"]
+    foreign = events(submit(client, other_id, {**payload, "request_id": "foreign", "document_ids": [document_id]}))
+    assert foreign["turn.failed"]["code"] == "not_found"
+    answer = events(submit(client, chat_id, payload))["answer.completed"]
+    assert answer["source_document_ids"] == [document_id]
+    assert "200 milliliters" in answer["answer"]
+
+    audit_path = f"{path}/{document_id}/jobs"
+    with TestClient(create_app(settings)) as restarted:
+        attachments = restarted.get(path, headers=ALICE).json()
+        assert [(item["id"], item["status"]) for item in attachments] == [(document_id, "ready")]
+        assert restarted.get(f"/api/v1/conversations/{chat_id}/messages", headers=ALICE).json() == [answer]
+        assert restarted.get(path, headers=BOB).status_code == 404
+        assert restarted.get(audit_path, headers=BOB).status_code == 404
+        assert restarted.get(f"/api/v1/conversations/{other_id}/documents/{document_id}/jobs", headers=ALICE).status_code == 404
+        assert [event["status"] for event in restarted.get(audit_path, headers=ALICE).json()] == [
+            "ready", "processing", "queued",
+        ]
+        assert restarted.delete(f"/api/v1/documents/{document_id}", headers=ALICE).status_code == 202
+        worker(settings)
+        assert restarted.get(path, headers=ALICE).json()[0]["status"] == "deleted"
+        assert restarted.get(audit_path, headers=ALICE).json()[0]["status"] == "deleted"
+        saved, = restarted.get(f"/api/v1/conversations/{chat_id}/messages", headers=ALICE).json()
+        assert saved["question"] == QUESTION and saved["citations"] == []
+        assert saved["source_document_ids"] == [document_id]
+
+
 def test_inbox_lifecycle_deduplication_and_ownership(client: TestClient, settings: Settings) -> None:
     document_id = upload(client, "private-filename.txt", NOTE)
     worker(settings)

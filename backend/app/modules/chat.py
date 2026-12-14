@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.errors import AppError, missing
 from app.providers.contracts import Models, Platform, QuoteSelection
 from app.providers.rate_limits import RateLimits
-from app.schemas import Actor, AskQuestion, Citation, Conversation, Document, Passage, Turn
+from app.schemas import Actor, AskQuestion, Citation, Conversation, Document, Passage, Turn, now
 
 NO_EVIDENCE = "I couldn't find enough evidence in your documents to answer that question."
 
@@ -86,9 +86,14 @@ class Chat:
         scope: list[str],
         check_identity: Callable[[], None],
     ) -> Turn:
+        started_at = now()
         latest = self.platform.list_records(Turn, actor, scope=conversation.id, limit=4)
         history = [turn.question for turn in reversed(latest)]
-        documents = self._documents(actor, scope)
+        if conversation.attachment_ids and not set(scope).issubset(conversation.attachment_ids):
+            raise missing()
+        documents = self._documents(actor, scope or conversation.attachment_ids, conversation.id)
+        if conversation.attachment_ids and not documents:
+            raise AppError(409, "attachments_unavailable", "Wait for an attachment to finish processing or upload another file.")
         evidence = self._retrieve(actor, request.question, history, documents)
         selection = self.models.select(request.question, history, evidence) if evidence else QuoteSelection(quotes=[])
         citations = self._citations(actor, documents, evidence, selection)
@@ -100,6 +105,8 @@ class Chat:
             request_id=request.request_id,
             conversation_id=conversation.id,
             document_ids=scope,
+            source_document_ids=list(documents),
+            started_at=started_at,
             question=request.question,
             answer=answer or NO_EVIDENCE,
             citations=citations,
@@ -114,12 +121,16 @@ class Chat:
             raise AppError(409, "turn_conflict", "The turn changed. Retry with the same request ID.")
         return self._replay(actor, existing, request.question, scope)
 
-    def _documents(self, actor: Actor, scope: list[str]) -> dict[str, Document]:
+    def _documents(self, actor: Actor, scope: list[str], conversation_id: str) -> dict[str, Document]:
         if scope:
             documents: list[Document] = []
             for document_id in scope:
                 document = self.platform.get(Document, actor, document_id)
-                if document is None or document.status in ("deleting", "deleted"):
+                if document is None or document.conversation_id not in (None, conversation_id):
+                    raise missing()
+                if document.status in ("deleting", "deleted"):
+                    if document.conversation_id == conversation_id:
+                        continue
                     raise missing()
                 documents.append(document)
         else:
@@ -128,6 +139,7 @@ class Chat:
             document.id: document
             for document in documents
             if document.status == "ready"
+            and document.conversation_id in (None, conversation_id)
             and document.attempt_id
             and document.embedding_model == self.models.embedding_model
         }

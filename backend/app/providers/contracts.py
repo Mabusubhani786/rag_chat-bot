@@ -6,7 +6,18 @@ from typing import Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, Field
 
-from app.schemas import Actor, Conversation, Document, Job, Notification, Passage, Turn, UserProfile
+from app.core.errors import AppError, missing
+from app.schemas import (
+    CHAT_ATTACHMENT_LIMIT,
+    Actor,
+    Conversation,
+    Document,
+    Job,
+    Notification,
+    Passage,
+    Turn,
+    UserProfile,
+)
 
 Record = Document | Conversation | Job | Turn | UserProfile | Notification
 RecordT = TypeVar("RecordT", Document, Conversation, Job, Turn, UserProfile, Notification)
@@ -103,6 +114,15 @@ def table_for(item_type: type[Record]) -> Table:
     if item_type is Notification:
         return "notifications"
     return "messages"
+
+
+def add_attachment(conversation: Conversation | None, document: Document) -> Conversation:
+    """Validate an attachment against the current conversation within the storage transaction."""
+    if conversation is None or conversation.owner_id != document.owner_id:
+        raise missing()
+    if len(conversation.attachment_ids) >= CHAT_ATTACHMENT_LIMIT:
+        raise AppError(409, "attachment_limit", f"A conversation can hold up to {CHAT_ATTACHMENT_LIMIT} files.")
+    return conversation.model_copy(update={"attachment_ids": [*conversation.attachment_ids, document.id]})
 
 
 def row_fields(item: Record) -> dict[str, str | int]:

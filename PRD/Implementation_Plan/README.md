@@ -48,7 +48,7 @@ Two implementation details affect that coverage. An unscoped question searches t
 
 ### Decisions still needed
 
-- Confirm file limits, quotas, duplicate and replacement behavior, and default retrieval scope. The code defaults to 5 MiB, 150 pages, and 400 chunks. These are implementation defaults. [Backend settings](../../backend/app/core/config.py)
+- Confirm quotas, duplicate and replacement behavior, and default retrieval scope. The code defaults to 50 MiB, 150 pages, and 400 chunks. These are implementation defaults. [Backend settings](../../backend/app/core/config.py)
 - Approve conversation and account deletion, backup retention, and expired-session metadata cleanup. Firestore TTL is excluded from the default deployment after the development project rejected it with billing disabled. [Index configuration](../../backend/firestore.indexes.json)
 - Confirm production regions, scanner enforcement, model configuration, and cost limits. Keep OCR, multilingual support, sharing, external notifications, and export aligned with the PRD’s open scope decisions.
 

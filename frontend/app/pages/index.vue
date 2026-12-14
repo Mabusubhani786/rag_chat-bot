@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, BookOpen, Files, NotepadText, Paperclip, Search, Sparkles } from "@lucide/vue";
+import { ArrowUp, BookOpen, Files, NotepadText, Search } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
@@ -8,9 +8,11 @@ import { conversationStarters } from "@/utils/conversation-starters";
 
 const route = useRoute();
 const draft = useChatDraft();
+const draftTransfer = useChatDraftTransfer();
 const api = useConversationApi();
 const queryClient = useQueryClient();
 const sending = ref(false);
+const attaching = ref(false);
 const error = ref("");
 const controller = new AbortController();
 let conversationId: string | undefined;
@@ -34,7 +36,7 @@ watch(
 
 watch(draft, () => {
   error.value = "";
-  if (!draft.value.trim() && !sending.value) conversationId = undefined;
+  if (!draft.value.trim() && !sending.value && !attaching.value) conversationId = undefined;
 });
 
 function useSuggestion(prompt: string) {
@@ -42,9 +44,40 @@ function useSuggestion(prompt: string) {
   document.getElementById("workspace-question")?.focus();
 }
 
+async function ensureConversation(title: string) {
+  if (conversationId) return conversationId;
+  const scope = api.scope.value;
+  const conversation = await api.json<ConversationSummary>("/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: Array.from(title.replace(/\s+/g, " ").trim()).slice(0, 160).join("") || "New conversation" }),
+    signal: controller.signal,
+  });
+  conversationId = conversation.id;
+  void queryClient.invalidateQueries({ queryKey: ["conversations", ...scope] });
+  return conversation.id;
+}
+
+async function attachFile(file: File) {
+  if (attaching.value || sending.value || !api.signedIn.value) return;
+  attaching.value = true;
+  error.value = "";
+  try {
+    const id = await ensureConversation(file.name);
+    await api.attach(id, file, controller.signal);
+    draftTransfer.value = { id, text: draft.value };
+    draft.value = "";
+    await navigateTo(`/chat/${id}`);
+  } catch (cause) {
+    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : "Upload failed. Try again.";
+  } finally {
+    attaching.value = false;
+  }
+}
+
 async function submitDraft() {
   const question = draft.value.trim();
-  if (!question || sending.value) return;
+  if (!question || sending.value || attaching.value) return;
   if (!api.signedIn.value) {
     error.value = "Sign in to send a message.";
     return;
@@ -52,23 +85,13 @@ async function submitDraft() {
 
   if (previous?.question !== question) previous = { question, requestId: crypto.randomUUID() };
   const requestId = previous.requestId;
-  const scope = api.scope.value;
   sending.value = true;
   error.value = "";
   try {
-    if (!conversationId) {
-      const conversation = await api.json<ConversationSummary>("/conversations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: Array.from(question.replace(/\s+/g, " ")).slice(0, 160).join("") }),
-        signal: controller.signal,
-      });
-      conversationId = conversation.id;
-      void queryClient.invalidateQueries({ queryKey: ["conversations", ...scope] });
-    }
-    await api.send(conversationId, question, requestId, controller.signal);
+    const id = await ensureConversation(question);
+    await api.send(id, question, requestId, controller.signal);
     draft.value = "";
-    await navigateTo(`/chat/${conversationId}`);
+    await navigateTo(`/chat/${id}`);
   } catch (cause) {
     if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : "Sending failed. Try again.";
   } finally {
@@ -80,23 +103,22 @@ useHead({ title: "Chat · DocuMind" });
 </script>
 
 <template>
-  <section class="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 py-5 sm:py-6">
-    <div class="flex flex-col items-center gap-2.5 text-center sm:gap-3">
-      <Sparkles class="size-6 text-(--color-accent)" aria-hidden="true" />
-      <p class="text-xs tracking-wide text-(--color-link) uppercase">
-        Your intelligent workspace
-      </p>
-      <h1 class="w-full text-balance font-heading text-[clamp(1.875rem,4.5vw,3.25rem)] leading-tight font-semibold tracking-(--tracking-display)">
+  <section class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-7 sm:justify-center sm:gap-7 sm:px-8 sm:py-10">
+    <div class="flex flex-col items-center gap-3 text-center">
+      <span class="grid size-11 place-items-center rounded-xl border border-(--champagne-300) bg-card text-(--color-link)">
+        <BookOpen class="size-5" aria-hidden="true" />
+      </span>
+      <h1 class="text-balance font-heading text-[clamp(2.4rem,5.8vw,4.25rem)] leading-[1.06] font-medium tracking-(--tracking-display)">
         Knowledge,
-        <em class="block">beautifully refined.</em>
+        <em class="block font-normal">beautifully refined.</em>
       </h1>
-      <p class="max-w-lg text-pretty text-sm text-muted-foreground">
-        Explore your documents and discover meaningful insights.
+      <p class="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground">
+        Ask a question about your documents and follow the citations back to the source.
       </p>
     </div>
 
     <form aria-label="Chat composer" class="flex flex-col gap-2" @submit.prevent="submitDraft">
-      <InputGroup class="rounded-xl border-(--champagne-300) bg-card shadow-none">
+      <InputGroup class="rounded-2xl border-(--champagne-400) bg-card shadow-sm">
         <InputGroupTextarea
           id="workspace-question"
           v-model="draft"
@@ -105,21 +127,16 @@ useHead({ title: "Chat · DocuMind" });
           rows="2"
           maxlength="4000"
           :disabled="sending"
-          class="min-h-12 px-3 pt-2 pb-0 text-sm pointer-coarse:text-base"
+          class="min-h-15 px-4 pt-3.5 pb-0 text-sm pointer-coarse:text-base"
         />
-        <InputGroupAddon align="block-end" class="flex justify-between gap-2 px-2 pb-2">
-          <InputGroupButton as-child size="sm" class="pointer-coarse:min-h-11">
-            <NuxtLink to="/documents">
-              <Paperclip data-icon="inline-start" aria-hidden="true" />
-              Documents
-            </NuxtLink>
-          </InputGroupButton>
+        <InputGroupAddon align="block-end" class="flex justify-between gap-2 px-3 pb-3">
+          <ChatFilePicker :busy="attaching" :disabled="sending || !api.signedIn.value" @select="attachFile" @invalid="error = $event" />
           <InputGroupButton
             type="submit"
             variant="default"
             size="icon-sm"
             aria-label="Send message"
-            :disabled="!draft.trim() || sending"
+            :disabled="!draft.trim() || sending || attaching"
             class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <Spinner v-if="sending" aria-hidden="true" />
@@ -131,14 +148,14 @@ useHead({ title: "Chat · DocuMind" });
       <p v-else-if="error" role="alert" class="text-sm text-muted-foreground">{{ error }}</p>
     </form>
 
-    <div class="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+    <div class="grid grid-cols-2 gap-2 sm:gap-3">
       <Button
         v-for="suggestion in suggestions"
         :key="suggestion.label"
         type="button"
         variant="outline"
         size="sm"
-        class="h-auto min-h-16 min-w-0 justify-start gap-2 rounded-xl bg-card p-2.5 text-left whitespace-normal shadow-none"
+        class="h-auto min-h-17 min-w-0 items-start justify-start gap-2 rounded-xl bg-card p-3 text-left whitespace-normal shadow-none sm:items-center sm:gap-3"
         @click="useSuggestion(suggestion.prompt)"
       >
         <component :is="suggestion.icon" data-icon="inline-start" class="text-(--color-link)" aria-hidden="true" />

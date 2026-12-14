@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 ResourceId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$")]
 DocumentStatus = Literal["queued", "processing", "ready", "failed", "deleting", "deleted"]
+CHAT_ATTACHMENT_LIMIT = 20
 
 
 def new_id() -> str:
@@ -34,7 +35,7 @@ class CreateConversation(InputModel):
 
 class AskQuestion(InputModel):
     question: str = Field(min_length=1, max_length=4000)
-    document_ids: list[ResourceId] = Field(default_factory=list, max_length=20)
+    document_ids: list[ResourceId] = Field(default_factory=list, max_length=CHAT_ATTACHMENT_LIMIT)
     request_id: ResourceId = Field(default_factory=new_id)
 
 
@@ -73,6 +74,7 @@ class DocumentView(BaseModel):
 
 class Document(DocumentView):
     owner_id: ResourceId
+    conversation_id: ResourceId | None = None
     revision: int = 0
     attempt_id: ResourceId | None = None
     embedding_model: str | None = None
@@ -88,6 +90,7 @@ class ConversationView(BaseModel):
 
 class Conversation(ConversationView):
     owner_id: ResourceId
+    attachment_ids: list[ResourceId] = Field(default_factory=list)
 
 
 class Passage(BaseModel):
@@ -118,6 +121,8 @@ class TurnView(BaseModel):
     answer: str
     citations: list[Citation]
     abstained: bool
+    source_document_ids: list[ResourceId] = Field(default_factory=list)
+    started_at: datetime | None = None
     created_at: datetime = Field(default_factory=now)
 
 

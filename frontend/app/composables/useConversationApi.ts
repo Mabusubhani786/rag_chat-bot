@@ -6,12 +6,29 @@ export interface ConversationSummary {
   created_at: string;
 }
 
+export interface ChatAttachment {
+  id: string;
+  filename: string;
+  status: "queued" | "processing" | "ready" | "failed" | "deleting" | "deleted";
+  updated_at: string;
+}
+
+export interface AttachmentEvent {
+  id: string;
+  status: ChatAttachment["status"];
+  error: string | null;
+  created_at: string;
+}
+
 export interface ConversationTurn {
   id: string;
   request_id: string;
+  created_at: string;
+  started_at: string | null;
+  source_document_ids: string[];
   question: string;
   answer: string;
-  citations: { chunk_id: string; filename: string; page: number | null; quote: string }[];
+  citations: { document_id: string; chunk_id: string; filename: string; page: number | null; quote: string }[];
 }
 
 export const historyPageSize = 25;
@@ -23,7 +40,7 @@ export function useConversationApi() {
   const signedIn = computed(() => auth?.isSignedIn.value === true && scope.value.every(Boolean));
 
   async function request(path: string, options: RequestInit = {}) {
-    if (!signedIn.value || !auth) throw new Error("Sign in to access your conversations.");
+    if (!signedIn.value || !auth) throw new Error("Sign in to access your workspace.");
     const session = auth.sessionId.value;
     const token = await auth.getToken.value();
     if (!token || session !== auth.sessionId.value) throw new Error("Your session changed. Sign in again.");
@@ -33,7 +50,8 @@ export function useConversationApi() {
     const response = await fetch(`${apiBase.replace(/\/$/, "")}${path}`, { ...options, headers, cache: "no-store" });
     if (session !== auth.sessionId.value) throw new Error("Your session changed. Sign in again.");
     if (!response.ok) {
-      if (response.status === 404) throw new Error("This conversation is unavailable.");
+      const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+      if (typeof body?.error?.message === "string") throw new Error(body.error.message);
       throw new Error("The workspace API could not complete the request.");
     }
     return response;
@@ -60,11 +78,26 @@ export function useConversationApi() {
     throw new Error("The reply was interrupted. Retry to recover the saved answer.");
   }
 
-  return { scope, signedIn, json, send };
+  async function attach(id: string, file: File, signal: AbortSignal) {
+    const body = new FormData();
+    body.append("file", file);
+    return json<ChatAttachment>(`/conversations/${encodeURIComponent(id)}/documents/upload`, {
+      method: "POST", body, signal,
+    });
+  }
+
+  return { scope, signedIn, json, request, send, attach };
 }
 
 export function useChatDraft() {
   const { clerk } = useRuntimeConfig().public;
   const session = clerk.publishableKey ? useAuth().sessionId.value : undefined;
   return useState(`chat-draft:${session ?? "preview"}`, () => "");
+}
+
+
+export function useChatDraftTransfer() {
+  const { clerk } = useRuntimeConfig().public;
+  const session = clerk.publishableKey ? useAuth().sessionId.value : undefined;
+  return useState<{ id: string; text: string } | null>(`chat-draft-transfer:${session ?? "preview"}`, () => null);
 }

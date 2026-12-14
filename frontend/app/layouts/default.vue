@@ -7,6 +7,7 @@ import { SIDEBAR_COOKIE_NAME } from "@/components/ui/sidebar/utils";
 const sidebarOpen = useCookie<boolean>(SIDEBAR_COOKIE_NAME, { readonly: true });
 const route = useRoute();
 const workspaceContent = useTemplateRef<HTMLDivElement>("workspace-content");
+const section = computed(() => route.path === "/documents" ? "Documents" : route.path === "/history" ? "History" : "Chat");
 
 watch(() => route.path, () => {
   workspaceContent.value?.scrollTo({ top: 0 });
@@ -14,32 +15,24 @@ watch(() => route.path, () => {
 </script>
 
 <template>
-  <SidebarProvider :default-open="sidebarOpen !== false" class="h-screen min-h-0 overflow-hidden">
+  <SidebarProvider :default-open="sidebarOpen !== false" class="h-dvh min-h-0 overflow-hidden">
+    <a href="#workspace-content" class="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:m-2 focus:rounded-md focus:bg-card focus:p-2">Skip to content</a>
     <AppSidebar />
 
     <SidebarInset class="min-h-0 min-w-0 bg-transparent">
-      <header class="flex min-h-12 shrink-0 items-center gap-2 px-3 py-1 sm:px-4">
-        <ShieldCheck class="size-4 shrink-0 text-(--color-link)" aria-hidden="true" />
-        <span class="min-w-0 flex-1 text-sm text-muted-foreground">Private workspace</span>
+      <header class="flex h-13 shrink-0 items-center gap-3 border-b px-3 sm:px-6">
         <SidebarTrigger class="size-9 shrink-0 text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11" />
+        <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ section }}</span>
+        <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldCheck class="size-4 text-(--color-link)" aria-hidden="true" />
+          Private workspace
+        </span>
       </header>
-
       <div
-        ref="workspace-content"
-        role="region"
-        aria-label="Workspace content"
-        tabindex="0"
-        class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        id="workspace-content" ref="workspace-content" tabindex="-1"
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
       >
-        <div class="flex min-h-full flex-col">
-          <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 sm:px-4">
-            <slot />
-          </div>
-
-          <footer class="px-3 pt-4 pb-3 text-center text-xs text-muted-foreground sm:px-4">
-            Your documents. Your knowledge. Your privacy.
-          </footer>
-        </div>
+        <slot />
       </div>
     </SidebarInset>
   </SidebarProvider>

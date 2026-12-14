@@ -1,29 +1,23 @@
 <script setup lang="ts">
-import { ChevronDown, FolderClosed, History, Plus, Sparkles, Upload, UserRound } from "@lucide/vue";
+import { BookOpen, FolderClosed, History, MessageSquare, Plus, UserRound } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarSeparator,
-  useSidebar,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator, useSidebar,
 } from "@/components/ui/sidebar";
-import { conversationStarters } from "@/utils/conversation-starters";
 
 const route = useRoute();
 const draft = useChatDraft();
 const { setOpenMobile } = useSidebar();
-
-const documentItems = [
-  { label: "Document library", icon: FolderClosed, to: "/documents", upload: false },
-  { label: "Upload document", icon: Upload, to: { path: "/documents", query: { upload: "1" } }, upload: true },
+const items = [
+  { label: "Chat", icon: MessageSquare, to: "/" },
+  { label: "Documents", icon: FolderClosed, to: "/documents" },
+  { label: "History", icon: History, to: "/history" },
 ] as const;
+
+function active(path: string) {
+  return route.path === path || path === "/history" && route.path.startsWith("/chat/");
+}
 
 function startConversation() {
   draft.value = "";
@@ -32,98 +26,60 @@ function startConversation() {
 </script>
 
 <template>
-  <Sidebar collapsible="icon" class="sticky top-0 bottom-auto h-full">
-    <SidebarHeader class="gap-2 px-3 py-2 group-data-[collapsible=icon]:px-1">
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton as-child tooltip="DocuMind" class="gap-2 px-0 pointer-coarse:min-h-11 group-data-[collapsible=icon]:p-0! pointer-coarse:group-data-[collapsible=icon]:min-w-11">
-            <NuxtLink to="/" aria-label="DocuMind home" @click="setOpenMobile(false)">
-              <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-                <Sparkles class="size-4 text-(--champagne-300)" aria-hidden="true" />
-              </span>
-              <span class="text-sm font-semibold group-data-[collapsible=icon]:hidden">DocuMind</span>
-            </NuxtLink>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
+  <Sidebar collapsible="icon" class="border-sidebar-border motion-reduce:transition-none">
+    <SidebarHeader class="gap-5 px-4 pt-4 pb-3 group-data-[collapsible=icon]:px-2">
+      <NuxtLink
+        to="/"
+        aria-label="DocuMind home"
+        class="flex min-h-10 min-w-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:justify-center"
+        @click="setOpenMobile(false)"
+      >
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+          <BookOpen class="size-4" aria-hidden="true" />
+        </span>
+        <span class="truncate font-heading text-2xl leading-none group-data-[collapsible=icon]:hidden">DocuMind</span>
+      </NuxtLink>
 
-      <Button as-child size="sm" class="w-full pointer-coarse:min-h-11 group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:p-0 pointer-coarse:group-data-[collapsible=icon]:min-w-11">
+      <Button as-child size="sm" class="w-full pointer-coarse:min-h-11 group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:self-center group-data-[collapsible=icon]:p-0">
         <NuxtLink to="/" aria-label="New conversation" title="New conversation" @click="startConversation">
-          <Plus aria-hidden="true" />
+          <Plus data-icon="inline-start" aria-hidden="true" />
           <span class="group-data-[collapsible=icon]:hidden">New conversation</span>
         </NuxtLink>
       </Button>
     </SidebarHeader>
 
     <SidebarContent>
-      <nav aria-label="Workspace" class="flex flex-col gap-1">
-        <SidebarGroup class="px-3 py-1 group-data-[collapsible=icon]:px-1">
-          <SidebarMenu>
-            <SidebarMenuItem v-for="item in documentItems" :key="item.label">
+      <nav aria-label="Workspace">
+        <SidebarGroup class="px-4 group-data-[collapsible=icon]:px-2">
+          <SidebarMenu class="gap-1">
+            <SidebarMenuItem v-for="item in items" :key="item.to">
               <SidebarMenuButton
-                as-child
-                :is-active="route.path === '/documents' && (route.query.upload === '1') === item.upload"
-                :tooltip="item.label"
-                class="pointer-coarse:min-h-11 pointer-coarse:group-data-[collapsible=icon]:min-w-11"
+                as-child :is-active="active(item.to)" :tooltip="item.label"
+                class="min-h-9 pointer-coarse:min-h-11"
               >
-                <NuxtLink :to="item.to" :aria-label="item.label" @click="setOpenMobile(false)">
-                  <component :is="item.icon" class="text-muted-foreground" aria-hidden="true" />
-                  <span class="group-data-[collapsible=icon]:hidden">{{ item.label }}</span>
-                </NuxtLink>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem class="hidden group-data-[collapsible=icon]:block">
-              <SidebarMenuButton as-child :is-active="route.path === '/history' || route.path.startsWith('/chat/')" tooltip="History" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">
-                <NuxtLink to="/history" aria-label="History" @click="setOpenMobile(false)">
-                  <History aria-hidden="true" />
+                <NuxtLink
+                  :to="item.to" :aria-label="item.label"
+                  :aria-current="active(item.to) ? 'page' : undefined"
+                  @click="setOpenMobile(false)"
+                >
+                  <component :is="item.icon" aria-hidden="true" />
+                  <span>{{ item.label }}</span>
                 </NuxtLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
-
-        <Collapsible default-open class="group/conversations flex flex-col gap-1 px-3 group-data-[collapsible=icon]:hidden">
-          <SidebarSeparator class="mx-0 my-1 w-full" />
-          <CollapsibleTrigger as-child>
-            <Button variant="ghost" size="sm" class="justify-between px-2 text-xs tracking-wide text-muted-foreground uppercase pointer-coarse:min-h-11">
-              Conversations
-              <ChevronDown class="transition-transform group-data-[state=closed]/conversations:-rotate-90" aria-hidden="true" />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <SidebarMenu>
-              <SidebarMenuItem v-for="starter in conversationStarters" :key="starter.id">
-                <SidebarMenuButton
-                  as-child
-                  :is-active="route.path === '/' && route.query.starter === starter.id"
-                  class="text-muted-foreground pointer-coarse:min-h-11"
-                >
-                  <NuxtLink :to="{ path: '/', query: { starter: starter.id } }" @click="setOpenMobile(false)">
-                    {{ starter.label }}
-                  </NuxtLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton as-child :is-active="route.path === '/history' || route.path.startsWith('/chat/')" class="text-muted-foreground pointer-coarse:min-h-11">
-                  <NuxtLink to="/history" @click="setOpenMobile(false)">History</NuxtLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </CollapsibleContent>
-        </Collapsible>
       </nav>
     </SidebarContent>
 
-    <SidebarFooter class="gap-2 px-3 pb-2 group-data-[collapsible=icon]:px-1">
+    <SidebarFooter class="gap-3 px-4 pb-3 group-data-[collapsible=icon]:px-2">
       <SidebarSeparator class="mx-0 w-full" />
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton as-child tooltip="My account" class="gap-2 px-0 pointer-coarse:min-h-11 group-data-[collapsible=icon]:p-0! pointer-coarse:group-data-[collapsible=icon]:min-w-11">
+          <SidebarMenuButton as-child tooltip="My account" class="min-h-10 pointer-coarse:min-h-11">
             <NuxtLink to="/login" aria-label="My account" @click="setOpenMobile(false)">
-              <span class="grid size-8 shrink-0 place-items-center rounded-full bg-(--champagne-300) text-(--obsidian-900)">
-                <UserRound class="size-4" aria-hidden="true" />
-              </span>
-              <span class="group-data-[collapsible=icon]:hidden">My account</span>
+              <UserRound aria-hidden="true" />
+              <span>My account</span>
             </NuxtLink>
           </SidebarMenuButton>
         </SidebarMenuItem>

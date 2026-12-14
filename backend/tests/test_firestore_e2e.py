@@ -57,8 +57,10 @@ def test_firestore_api_worker_history_and_inbox(tmp_path: Path) -> None:
         TestClient(create_app(settings)) as api,
     ):
         assert api.get(f"{base}/me", headers=alice).status_code == 200
+        created = api.post(f"{base}/conversations", json={"title": "Research"}, headers=alice)
+        thread = f"{base}/conversations/{created.json()['id']}"
         uploaded = api.post(
-            f"{base}/documents/upload", files={"file": ("example.txt", b"Orchid watering: give 200 milliliters each Friday.")},
+            f"{thread}/documents/upload", files={"file": ("example.txt", b"Orchid watering: give 200 milliliters each Friday.")},
             headers=alice,
         )
         assert uploaded.status_code == 202, uploaded.text
@@ -79,13 +81,16 @@ def test_firestore_api_worker_history_and_inbox(tmp_path: Path) -> None:
         read_at = api.post(mark, headers=alice).json()["read_at"]
         assert read_at and api.post(mark, headers=alice).json()["read_at"] == read_at
 
-        created = api.post(f"{base}/conversations", json={"title": "Research"}, headers=alice)
-        thread = f"{base}/conversations/{created.json()['id']}"
+        assert api.get(thread + "/documents", headers=bob).status_code == 404
+        assert api.get(thread + "/documents", headers=alice).json()[0]["id"] == identifier
+        audit = api.get(f"{thread}/documents/{identifier}/jobs", headers=alice)
+        assert [event["status"] for event in audit.json()] == ["ready", "processing", "queued"]
         body = {"question": "What is the orchid watering amount?", "request_id": "one"}
         first = api.post(thread + "/turns", json=body, headers=alice)
         assert "answer.completed" in first.text, first.text
         assert "200 milliliters" in first.text
         turn, = api.get(thread + "/messages", headers=alice).json()
+        assert turn["source_document_ids"] == [identifier]
         assert api.get(thread + "/messages", headers=bob).status_code == 404
         with TestClient(create_app(settings)) as restarted:
             assert restarted.get(f"{base}/turns/{turn['id']}", headers=alice).json() == turn

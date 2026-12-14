@@ -11,6 +11,7 @@ from app.schemas import ResourceId
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ENV_FILE = BACKEND_ROOT / ".env" if (BACKEND_ROOT / "pyproject.toml").is_file() else None
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
 class Settings(BaseSettings):
@@ -24,7 +25,7 @@ class Settings(BaseSettings):
     local_db: Path = Path(".runtime/rag.sqlite3")
     local_tokens: dict[ResourceId, SecretStr] = Field(default_factory=dict)
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"])
-    max_upload_bytes: Annotated[int, Field(ge=1024, le=25 * 1024 * 1024)] = 5 * 1024 * 1024
+    max_upload_bytes: Annotated[int, Field(ge=1024, le=MAX_UPLOAD_BYTES)] = MAX_UPLOAD_BYTES
     max_pages: Annotated[int, Field(ge=1, le=500)] = 150
     max_chunks: Annotated[int, Field(ge=1, le=1000)] = 400
     parser_timeout: Annotated[int, Field(ge=1, le=120)] = 30

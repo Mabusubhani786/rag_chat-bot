@@ -14,8 +14,17 @@ from time import time
 from app.core.config import Settings
 from app.core.errors import AppError, missing, unavailable
 from app.modules.notifications import document_notification
-from app.providers.contracts import FileInfo, Quote, QuoteSelection, Record, RecordT, row_fields, table_for
-from app.schemas import Actor, Document, Job, Notification, Passage, Turn, now
+from app.providers.contracts import (
+    FileInfo,
+    Quote,
+    QuoteSelection,
+    Record,
+    RecordT,
+    add_attachment,
+    row_fields,
+    table_for,
+)
+from app.schemas import Actor, Conversation, Document, Job, Notification, Passage, Turn, now
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -236,6 +245,17 @@ class LocalPlatform:
             if document.revision == 0:
                 if not self.insert(connection, document):
                     return False
+                if document.conversation_id is not None:
+                    row = connection.execute(
+                        "SELECT payload FROM records WHERE kind='conversations' AND id=? AND owner_id=?",
+                        (document.conversation_id, document.owner_id),
+                    ).fetchone()
+                    parent = Conversation.model_validate_json(row[0]) if row else None
+                    updated = add_attachment(parent, document)
+                    connection.execute(
+                        "UPDATE records SET payload=? WHERE kind='conversations' AND id=? AND owner_id=?",
+                        (updated.model_dump_json(), updated.id, updated.owner_id),
+                    )
                 if not self.insert(connection, job):
                     raise RuntimeError("Duplicate document revision")
                 return True

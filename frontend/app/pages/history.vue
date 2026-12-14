@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { History } from "@lucide/vue";
+import { ChevronRight, History } from "@lucide/vue";
 import { useInfiniteQuery } from "@tanstack/vue-query";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -22,10 +22,10 @@ const conversations = computed(() =>
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 pt-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold tracking-tight">History</h1>
-      <Button as-child size="sm" variant="outline"><NuxtLink to="/">New conversation</NuxtLink></Button>
+  <section class="workspace-page">
+    <div class="workspace-page-header">
+      <h1 class="workspace-title">Conversation history</h1>
+      <p class="text-sm text-muted-foreground">Pick up where you left off.</p>
     </div>
     <p v-if="!api.signedIn.value" class="text-sm text-muted-foreground">Sign in to view your history.</p>
     <div v-else-if="isPending && !isError" role="status">
@@ -54,10 +54,11 @@ const conversations = computed(() =>
         <li v-for="conversation in conversations" :key="conversation.id">
           <NuxtLink
             :to="`/chat/${conversation.id}`"
-            class="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-accent"
+            class="flex min-h-13 items-center gap-3 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
-            <span class="min-w-0 break-words font-medium">{{ conversation.title }}</span>
-            <NuxtTime :datetime="conversation.created_at" year="numeric" month="short" day="numeric" class="text-xs text-muted-foreground" />
+            <span class="min-w-0 flex-1 font-medium wrap-anywhere">{{ conversation.title }}</span>
+            <NuxtTime :datetime="conversation.created_at" year="numeric" month="short" day="numeric" class="shrink-0 text-xs text-muted-foreground" />
+            <ChevronRight class="size-4 shrink-0 text-(--color-link)" aria-hidden="true" />
           </NuxtLink>
         </li>
       </ul>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SidebarProps } from "."
+import { useEventListener } from "@vueuse/core"
 import { cn } from "cn"
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import SheetDescription from '@/components/ui/sheet/SheetDescription.vue'
@@ -18,6 +19,18 @@ const props = withDefaults(defineProps<SidebarProps>(), {
 })
 
 const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+useEventListener("keydown", (event) => {
+  if (event.key === "Escape" && isMobile.value && openMobile.value) {
+    event.preventDefault()
+    setOpenMobile(false)
+  }
+}, { capture: true })
+
+function restoreTriggerFocus(event: Event) {
+  event.preventDefault()
+  document.querySelector<HTMLElement>("[data-sidebar=trigger]")?.focus()
+}
 </script>
 
 <template>
@@ -36,6 +49,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
       data-slot="sidebar"
       data-mobile="true"
       :side="side"
+      @close-auto-focus="restoreTriggerFocus"
       class="bg-sidebar text-sidebar-foreground h-dvh w-[min(var(--sidebar-width),calc(100%_-_1rem))] p-0 pt-14 [&>button]:top-2 [&>button]:right-2 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
       :style="{
         '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -63,7 +77,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
     <!-- This is what handles the sidebar gap on desktop  -->
     <div
       :class="cn(
-        'relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear',
+        'relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear motion-reduce:transition-none',
         'group-data-[collapsible=offcanvas]:w-0',
         'group-data-[side=right]:rotate-180',
         variant === 'floating' || variant === 'inset'
@@ -73,7 +87,7 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
     />
     <div
       :class="cn(
-        'fixed inset-y-0 z-10 hidden h-dvh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex',
+        'fixed inset-y-0 z-10 hidden h-dvh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear motion-reduce:transition-none md:flex',
         side === 'left'
           ? 'left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]'
           : 'right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]',

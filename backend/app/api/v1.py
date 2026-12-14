@@ -117,13 +117,9 @@ def local_upload_router(max_upload_bytes: int) -> APIRouter:
     """Provide a multipart stand-in for direct Storage uploads in the local environment."""
     upload_router = APIRouter(prefix="/api/v1", tags=["documents"])
 
-    @upload_router.post(
-        "/documents/upload",
-        status_code=202,
-        max_body_size=max_upload_bytes + 65_536,
-        form_limits={"max_fields": 0, "max_files": 1},
-    )
-    def upload(runtime: RuntimeDep, actor: ActorDep, file: Annotated[UploadFile, File()]) -> DocumentView:
+    def store_upload(
+        runtime: Runtime, actor: Actor, file: UploadFile, conversation_id: str | None = None
+    ) -> DocumentView:
         try:
             name = filename_for(file.filename or "")
         except ValueError as error:
@@ -136,11 +132,32 @@ def local_upload_router(max_upload_bytes: int) -> APIRouter:
         file_id = new_id()
         runtime.platform.put_file(actor, file_id, name, data)
         try:
-            return register(runtime.platform, runtime.settings, actor, file_id)
+            return register(runtime.platform, runtime.settings, actor, file_id, conversation_id=conversation_id)
         except AppError as error:
             if error.status < 500:
                 runtime.platform.remove_file(actor, file_id)
             raise
+
+    @upload_router.post(
+        "/documents/upload",
+        status_code=202,
+        max_body_size=max_upload_bytes + 65_536,
+        form_limits={"max_fields": 0, "max_files": 1},
+    )
+    def upload(runtime: RuntimeDep, actor: ActorDep, file: Annotated[UploadFile, File()]) -> DocumentView:
+        return store_upload(runtime, actor, file)
+
+    @upload_router.post(
+        "/conversations/{conversation_id}/documents/upload",
+        status_code=202,
+        max_body_size=max_upload_bytes + 65_536,
+        form_limits={"max_fields": 0, "max_files": 1},
+    )
+    def upload_chat_attachment(
+        runtime: RuntimeDep, actor: ActorDep, conversation: ConversationDep, file: Annotated[UploadFile, File()]
+    ) -> DocumentView:
+        """Upload an original and register it as a source for this conversation."""
+        return store_upload(runtime, actor, file, conversation.id)
 
     return upload_router
 
@@ -228,6 +245,28 @@ def conversations(
 @router.get("/conversations/{conversation_id}", tags=["conversations"])
 def conversation_details(conversation: ConversationDep) -> ConversationView:
     return conversation
+
+
+@router.get("/conversations/{conversation_id}/documents", tags=["conversations"])
+def conversation_documents(runtime: RuntimeDep, actor: ActorDep, conversation: ConversationDep) -> list[DocumentView]:
+    """Return the chat's attachment history, including removed sources."""
+    return [
+        document
+        for identifier in conversation.attachment_ids
+        if (document := runtime.platform.get(Document, actor, identifier)) is not None
+        and document.conversation_id == conversation.id
+    ]
+
+
+@router.get("/conversations/{conversation_id}/documents/{document_id}/jobs", tags=["conversations"])
+def conversation_document_jobs(
+    runtime: RuntimeDep, actor: ActorDep, conversation: ConversationDep, document_id: ResourceId,
+    limit: Limit = 25, offset: Offset = 0,
+) -> list[JobView]:
+    """Read only the ingestion audit records belonging to an attached file."""
+    if document_id not in conversation.attachment_ids:
+        raise missing()
+    return list(runtime.platform.list_records(Job, actor, scope=document_id, limit=limit, offset=offset))
 
 
 @router.delete("/conversations/{conversation_id}", tags=["conversations"], status_code=202)

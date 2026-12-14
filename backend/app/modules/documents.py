@@ -33,7 +33,9 @@ def apply_revision(platform: Platform, document: Document) -> bool:
     return platform.transition(document, event)
 
 
-def register(platform: Platform, settings: Settings, actor: Actor, file_id: str) -> Document:
+def register(
+    platform: Platform, settings: Settings, actor: Actor, file_id: str, *, conversation_id: str | None = None
+) -> Document:
     """Schedule authorized storage files without duplicating work on replay."""
     existing = platform.get(Document, actor, file_id)
     if existing:
@@ -47,7 +49,9 @@ def register(platform: Platform, settings: Settings, actor: Actor, file_id: str)
         name = filename_for(info.name)
     except ValueError as error:
         raise AppError(415, "unsupported_format", str(error)) from error
-    document = Document(id=file_id, filename=name, size=info.size, owner_id=actor.id, due=int(time()))
+    document = Document(
+        id=file_id, filename=name, size=info.size, owner_id=actor.id, due=int(time()), conversation_id=conversation_id
+    )
     if apply_revision(platform, document):
         return document
     return get_document(platform, actor, file_id)
