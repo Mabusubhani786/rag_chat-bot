@@ -1,6 +1,37 @@
 # FastAPI backend
 
-The application uses `/api/v1`. The API and ingestion worker share durable data and can run as separate processes. Local mode uses SQLite and a deterministic lexical model. Appwrite mode uses Appwrite Auth, TablesDB, Storage, and VectorsDB, plus BGE sentence-transformer embeddings and structured Gemini responses on Vertex AI.
+The application uses `/api/v1`. The API and ingestion worker share durable data and can run as separate processes. Local mode uses SQLite and a deterministic lexical model.
+
+Firebase is the target production platform. The Firebase Admin connector can check Cloud Storage access. The API and worker still use the local and legacy Appwrite adapters for document processing. See the [production technology stack](../PRD/RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md).
+
+## Firebase Admin and Cloud Storage
+
+From the repository root, install the optional Firebase dependencies:
+
+```sh
+uv sync --directory backend --extra firebase
+```
+
+Set `RAG_FIREBASE_PROJECT_ID` and `RAG_FIREBASE_STORAGE_BUCKET` in `backend/.env`. Use the exact bucket name from Firebase Console → Storage, without `gs://`. Keep a local service-account JSON in the ignored `backend/.secrets/` directory with file permissions `0600`. Set `RAG_FIREBASE_CREDENTIALS_FILE` to its path relative to `backend/`, such as `.secrets/your-service-account.json`. On a hosted runtime with a service identity, omit the file setting to use Application Default Credentials.
+
+Check that the backend can authenticate and read the bucket metadata:
+
+```sh
+uv run --directory backend --extra firebase python -m app.providers.firebase
+```
+
+The check reads metadata only. The Firebase project must have Cloud Storage provisioned and the service account needs `storage.buckets.get` to run the check. [Firebase Admin Cloud Storage setup](https://firebase.google.com/docs/storage/admin/start)
+
+## Google sign-in with Clerk
+
+1. In the Clerk Dashboard, enable **Google** under **SSO connections**. For a Google-only login screen, disable the other sign-in and sign-up methods. Production requires your own Google OAuth client configured in Clerk. [Configure Google in Clerk](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/google)
+2. In the ignored `frontend/.env`, set `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and the server-only `NUXT_CLERK_SECRET_KEY` from the same instance. Set `NUXT_CLERK_AUTHORIZED_PARTIES` to a comma-separated list of exact frontend origins. Supply the publishable key when building Nuxt and provide the server key privately at runtime for a production deployment.
+3. In `backend/.env`, set `RAG_CLERK_ISSUER` to the same instance's Frontend API URL without a trailing slash. Set `RAG_CLERK_JWT_KEY` to the public PEM key from **API keys → Advanced**. The template accepts literal `\n` separators. Set `RAG_CORS_ORIGINS` to the exact permitted frontend origins, including ports. [Clerk token verification](https://clerk.com/docs/guides/sessions/manual-jwt-verification)
+4. Run `uv sync --directory backend --extra clerk` from the repository root and restart the API and Nuxt. Open `/login`, complete Google sign-in, and open **My account** to check the session against `GET /api/v1/me`.
+
+When Clerk is configured, protected FastAPI routes accept Clerk session bearer tokens. The backend verifies the signature, issuer, expiry, and permitted frontend origin and uses the Clerk subject for all owner checks. The first verified workspace account check creates an app profile in SQLite. Future checks reuse it. FastAPI verifies tokens with the public key. Keep Clerk secrets in server-only settings and update FastAPI's public key when Clerk rotates it. The [Firestore collection schema](../PRD/Firestore_Collection_Schema.md) defines the Firebase storage model and its server-only access.
+
+Nuxt redirects signed-out workspace requests to `/login` before rendering protected pages. The browser uses TanStack Vue Query to check the authenticated account with FastAPI, scoped by Clerk user and session. Profile initialization happens during that verified request. Webhooks can support future asynchronous lifecycle sync independently of sign-in. [Clerk Nuxt setup](https://clerk.com/docs/nuxt/getting-started/quickstart) · [Clerk webhook guidance](https://clerk.com/docs/guides/development/webhooks/syncing)
 
 In a checkout, both processes read `backend/.env` regardless of their working directory. Copy [.env.example](.env.example) to get started. Set local bearer tokens in `RAG_LOCAL_TOKENS`. Relative paths in `RAG_LOCAL_DB` are resolved from `backend/`, and process environment variables take precedence over dotenv values.
 
@@ -15,7 +46,7 @@ Run `uv run pytest` from `backend/` to verify the API and ingestion workflow.
 
 ## API workflow
 
-1. Send an `Authorization: Bearer` header. In local mode, use a token from `RAG_LOCAL_TOKENS`. With Appwrite, obtain a JWT from the signed-in client session.
+1. Send an `Authorization: Bearer` header. Use the Clerk session token when Clerk is configured, a token from `RAG_LOCAL_TOKENS` for standalone development, or a session JWT with the legacy Appwrite adapter.
 2. In local mode, submit multipart `file` to `POST /api/v1/documents/upload`. In Appwrite mode, upload directly with the signed-in Storage client using only `read("user:<user-id>")` file permission, then send `{"file_id":"..."}` to `POST /api/v1/documents`. Registration schedules a durable job and is safe to repeat for the same file ID.
 3. Poll `GET /api/v1/documents/{id}` until the document is `ready` or `failed`. Use the jobs endpoint for state transitions and the retry endpoint for a failed document.
 4. Create a conversation with `POST /api/v1/conversations` and a `title`. Send `question`, a stable `request_id`, and optional `document_ids` to `POST /api/v1/conversations/{id}/turns`.
@@ -24,7 +55,7 @@ Run `uv run pytest` from `backend/` to verify the API and ingestion workflow.
 
 The worker accepts text PDFs, DOCX, and UTF-8 TXT. It preserves PDF page numbers and rejects unsupported, empty, encrypted, unreadable, or over-limit files. Gemini selects verbatim evidence. The server verifies each quote against the retrieved passage, persists the result, and sends the final SSE event. It abstains when evidence is insufficient or citation validation fails. A request with no explicit document scope searches the 40 newest eligible documents. Use explicit IDs to query older documents.
 
-## Appwrite environment
+## Legacy Appwrite environment
 
 Provision the resources below in an isolated Appwrite project before using `RAG_MODE=appwrite`. Run `uv sync --extra production` from `backend/` and configure the settings in [.env.example](.env.example). Set an exact BGE repository revision, a deployed Gemini model, and the approved Vertex location. Use Vertex Application Default Credentials. Install and run ClamAV with the worker's configured `clamdscan` executable and access to the ClamAV daemon. Run the parsing worker in a container with resource and network restrictions suited to its Appwrite and model access.
 

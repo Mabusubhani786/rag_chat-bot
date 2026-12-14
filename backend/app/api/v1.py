@@ -31,6 +31,7 @@ from app.schemas import (
     ResourceId,
     Turn,
     TurnView,
+    UserProfile,
     new_id,
 )
 
@@ -53,7 +54,7 @@ def get_actor(runtime: RuntimeDep, credentials: Credentials) -> Actor:
     token = credentials.credentials if credentials else ""
     if not token or not token.isascii() or len(token) > 4096 or any(ord(char) < 33 for char in token):
         raise AppError(401, "unauthorized", "A valid bearer token is required.")
-    return runtime.platform.authenticate(token)
+    return runtime.authenticate(token)
 
 
 ActorDep = Annotated[Actor, Depends(get_actor)]
@@ -83,7 +84,9 @@ def ready(runtime: RuntimeDep) -> HealthView:
 
 
 @router.get("/me", tags=["identity"])
-def identity(actor: ActorDep) -> IdentityView:
+def identity(actor: ActorDep, runtime: RuntimeDep) -> IdentityView:
+    if runtime.settings.clerk_issuer and runtime.platform.get(UserProfile, actor, actor.id) is None:
+        runtime.platform.create(UserProfile(id=actor.id, owner_id=actor.id))
     return IdentityView(id=actor.id)
 
 

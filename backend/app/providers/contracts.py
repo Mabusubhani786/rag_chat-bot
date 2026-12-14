@@ -5,11 +5,11 @@ from typing import Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, Field
 
-from app.schemas import Actor, Conversation, Document, Job, Passage, Turn
+from app.schemas import Actor, Conversation, Document, Job, Passage, Turn, UserProfile
 
-Record = Document | Conversation | Job | Turn
-RecordT = TypeVar("RecordT", Document, Conversation, Job, Turn)
-Table = Literal["documents", "conversations", "messages", "ingestion_jobs"]
+Record = Document | Conversation | Job | Turn | UserProfile
+RecordT = TypeVar("RecordT", Document, Conversation, Job, Turn, UserProfile)
+Table = Literal["documents", "conversations", "messages", "ingestion_jobs", "profiles"]
 
 
 class FileInfo(BaseModel):
@@ -73,6 +73,8 @@ class Models(Protocol):
 
 def table_for(item_type: type[Record]) -> Table:
     """Map domain records to their backing collections."""
+    if item_type is UserProfile:
+        return "profiles"
     if item_type is Document:
         return "documents"
     if item_type is Conversation:

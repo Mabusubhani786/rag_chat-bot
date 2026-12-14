@@ -3,8 +3,8 @@
 **Product:** RAG Document Chatbot  
 **Document type:** Production Technology Stack and Scalability Specification  
 **Version:** 1.4  
-**Status:** Draft for review and approval  
-**Architecture direction:** Nuxt 3 + Tauri 2 + Appwrite + Python/FastAPI  
+**Status:** Draft for review and approval (Firebase revision, 14 December 2026)\
+**Architecture direction:** Nuxt 4 + Tauri 2 + Clerk + Firebase + Python/FastAPI\
 **Scope:** Web, desktop, backend, AI/RAG, data platform, security, scalability, deployment, and quality engineering
 
 ---
@@ -20,14 +20,14 @@
 
 Nothing is a confirmed requirement until approved. Exact package and service versions must be pinned during implementation after checking current stable releases and compatibility.
 
-### 1.1 Changes from v1.3
+### 1.1 Changes in this revision
 
-- Retain **Nuxt 3 (Vue 3 + TypeScript)** as the only frontend framework direction.
+- Align the frontend baseline with the repository's **Nuxt 4 (Vue 3 + TypeScript)** setup.
 - Remove SvelteKit and the former D13 frontend-framework decision.
-- Define the frontend UI stack using **shadcn-vue, Reka UI, daisyUI, Tailwind CSS, and Pinia**.
+- Define the frontend UI stack using **shadcn-vue, Reka UI, Tailwind CSS, and Pinia**.
 - Clarify the role of each UI library to reduce component duplication and styling conflicts.
 - Expand the scalability requirements for stateless APIs, independently scalable ingestion workers, data ownership, vector retrieval, capacity testing, and operational resilience.
-- Keep Appwrite as the platform for identity, data, vectors, files, events, and realtime.
+- Use Clerk for Google identity and Firebase for data, vectors, files, and events.
 - Keep all custom backend and ingestion logic in Python.
 - Do not reintroduce a custom authentication system, PostgreSQL/pgvector, custom S3 integration, or a Redis job queue as part of this architecture.
 
@@ -35,13 +35,13 @@ Nothing is a confirmed requirement until approved. Exact package and service ver
 
 ## 2. Architecture Principles
 
-1. **Appwrite provides platform capabilities:** Auth, Databases (TablesDB), VectorsDB, Storage, Functions, and Realtime.
-2. **Python provides application logic:** FastAPI for chat and retrieval, plus Python ingestion modules executed by Appwrite Functions or dedicated worker containers.
+1. **Firebase provides platform services.** Clerk handles Google sign-in. Cloud Firestore, Cloud Storage for Firebase, and Cloud Functions for Firebase cover data, vector search, original files, and event hooks.
+2. **Python provides application logic:** FastAPI for chat and retrieval, plus Python ingestion modules executed by Cloud Functions for Firebase or dedicated worker containers.
 3. **Nuxt provides the web experience:** the responsive web application and PWA use one Vue-based frontend.
 4. **Tauri provides the desktop shell:** the same Nuxt application is packaged for Windows, macOS, and Linux.
-5. **Authorization is enforced at every boundary:** Appwrite permissions are the first access-control layer; backend authorization and explicit owner filters provide defense in depth.
+5. **Authorization is enforced at every boundary:** FastAPI verifies Clerk sessions and authorizes access to private records. The API and worker use least-privilege IAM. Direct Firestore client access is denied.
 6. **Scale components independently:** API traffic, document ingestion, and AI workloads must not require all application components to scale together.
-7. **Keep provider dependencies replaceable:** isolate Appwrite, embedding, vector retrieval, and LLM integrations behind application interfaces.
+7. **Keep provider dependencies replaceable:** isolate Firebase, embedding, vector retrieval, and LLM integrations behind application interfaces.
 8. **Prefer durable state:** documents, jobs, conversations, messages, and lifecycle states must survive process restarts.
 9. **Do not claim production readiness from architecture alone:** capacity, isolation, recovery, and performance must be verified through tests.
 10. **No premature distributed complexity:** begin with clear service boundaries and independently deployable workloads; introduce additional infrastructure only when measured requirements justify it.
@@ -52,12 +52,12 @@ Nothing is a confirmed requirement until approved. Exact package and service ver
 
 | Target | Technology | Status |
 |---|---|---|
-| Responsive web | Nuxt 3, Vue 3, TypeScript; desktop, tablet, and mobile browsers | Final |
+| Responsive web | Nuxt 4, Vue 3, TypeScript; desktop, tablet, and mobile browsers | Final |
 | Installable web application | Progressive Web App (PWA), online-first; no offline mode in initial scope | Final |
 | Desktop application | Tauri 2 wrapping the same Nuxt build; Windows, macOS, Linux | Final |
-| Platform services | Appwrite Cloud or self-hosted Appwrite | Decision D1 |
+| Platform services | Managed Firebase on Google Cloud | Decision D1 |
 | Backend logic | Python 3.12+ and FastAPI | Final |
-| Document ingestion | Python modules executed by Appwrite Functions or dedicated worker containers | Decision D14 |
+| Document ingestion | Python modules executed by Cloud Functions for Firebase or dedicated worker containers | Decision D14 |
 | AI services | Embedding and LLM provider interfaces | Final; providers D9/D10 |
 
 ---
@@ -66,20 +66,19 @@ Nothing is a confirmed requirement until approved. Exact package and service ver
 
 | Layer | Technology | Responsibility | Status |
 |---|---|---|---|
-| Web framework | **Nuxt 3** | Application routing, rendering, layouts, web delivery | Final |
+| Web framework | **Nuxt 4** | Application routing, rendering, layouts, web delivery | Final |
 | UI framework | **Vue 3 + TypeScript** | Component-driven frontend | Final |
 | Styling | **Tailwind CSS** | Utility-first styling, responsive layouts, design tokens | Final |
 | Primary component system | **shadcn-vue** | Accessible, customizable application components | Final |
 | Component primitives | **Reka UI** | Accessible headless primitives used by shadcn-vue and custom components | Final |
-| Supplementary UI utilities | **daisyUI** | Optional semantic component classes and theme utilities | Assumption |
 | Frontend state | **Pinia** | Shared client/application state | Final |
 | Server-state handling | **TanStack Query for Vue** | Remote data fetching, caching, invalidation, and synchronization | Final |
-| Platform SDK | Appwrite Web SDK | Authentication, uploads, data access, realtime | Final |
+| Identity SDK | Clerk Nuxt SDK | Google sign-in and session tokens | Selected |
 | API communication | Typed client generated from FastAPI OpenAPI | Type-safe API integration | Final |
 | Desktop shell | Tauri 2 | Native desktop packaging and controlled system integration | Final |
 | Backend API | FastAPI | Versioned application API, chat, retrieval orchestration | Final |
 | Backend validation | Pydantic v2 | Request/response validation and schemas | Final |
-| Platform services | Appwrite | Auth, data, vectors, storage, events, realtime | Final direction |
+| Platform services | Firebase | Auth, data, vectors, storage, events, realtime | Final direction |
 | Embeddings | Python embedding provider interface | Document and query representations | Decision D10 |
 | LLM | Gemini through Vertex AI provider interface | Evidence-grounded answer generation | Decision D9 |
 | Document parsing | pypdf, python-docx, native text handling | Tier 1 document extraction | Final |
@@ -95,13 +94,13 @@ Nothing is a confirmed requirement until approved. Exact package and service ver
 
 | Concern | Choice | Purpose | Status |
 |---|---|---|---|
-| Application framework | **Nuxt 3** | Routing, layouts, application structure, build and delivery | Final |
+| Application framework | **Nuxt 4** | Routing, layouts, application structure, build and delivery | Final |
 | UI framework | Vue 3 | Reactive component model | Final |
 | Language | TypeScript | Type safety across application components and API contracts | Final |
 | Styling | **Tailwind CSS** | Responsive styling and shared design tokens | Final |
 | State management | **Pinia** | User/session UI state, active conversation, preferences, transient workflow state | Final |
 | Server-state management | TanStack Query for Vue | Remote data caching, request lifecycle, invalidation, and refetching | Final |
-| Platform SDK | Appwrite Web SDK | Client-side platform operations | Final |
+| Identity SDK | Clerk Nuxt SDK | Client sign-in and session management | Selected |
 | API client | FastAPI OpenAPI-generated typed client | Typed calls to backend endpoints | Final |
 
 ### 5.2 UI component and styling system
@@ -112,19 +111,17 @@ The requested UI libraries are included with clearly separated responsibilities.
 |---|---|---|---|
 | **shadcn-vue** | Primary application component collection and design foundation | Use for the majority of application UI components; own and customize components in the project | Final |
 | **Reka UI** | Accessible, unstyled/headless interaction primitives | Use directly when a required primitive or interaction is not already provided by the shadcn-vue component layer | Final |
-| **daisyUI** | Supplementary Tailwind component classes and theme utilities | Use selectively for simple patterns or theme utilities; do not duplicate complex shadcn-vue components | Assumption |
 | **Tailwind CSS** | Utility styling, responsive behavior, spacing, typography, and design tokens | Single primary styling foundation | Final |
 
 #### UI implementation rules
 
 1. **shadcn-vue is the primary component system.** Avoid maintaining parallel implementations of the same dialog, dropdown, popover, tabs, form, or menu.
 2. **Reka UI is the primitive layer.** Use it for accessible behavior and custom components when the primary component collection does not meet the requirement.
-3. **daisyUI is supplementary, not a second primary design system.** Do not mix daisyUI and shadcn-vue versions of the same component in one workflow.
-4. **Tailwind CSS remains the styling foundation.** Define shared design tokens and application themes centrally.
-5. Do not use conflicting global resets or duplicate theme variables without an explicit design-system decision.
-6. Keep visual components separate from business logic and data-fetching logic.
-7. Establish a reusable component catalogue and usage conventions before building many feature screens.
-8. Ensure all selected packages are compatible with the chosen Nuxt, Vue, and Tailwind versions at implementation time.
+3. **Tailwind CSS remains the styling foundation.** Define shared design tokens and application themes centrally.
+4. Do not use conflicting global resets or duplicate theme variables without an explicit design-system decision.
+5. Keep visual components separate from business logic and data-fetching logic.
+6. Establish a reusable component catalogue and usage conventions before building many feature screens.
+7. Ensure all selected packages are compatible with the chosen Nuxt, Vue, and Tailwind versions at implementation time.
 
 **Compatibility note:** shadcn-vue is the Vue-oriented implementation of the shadcn component approach. Use the Vue-compatible packages and documentation rather than installing React-specific `shadcn/ui` packages into the Nuxt application.
 
@@ -132,14 +129,14 @@ The requested UI libraries are included with clearly separated responsibilities.
 
 | State category | Owner |
 |---|---|
-| Authenticated identity and current client session presentation | Appwrite SDK, reflected in Pinia where needed |
+| Authenticated identity and current client session presentation | Clerk Nuxt SDK |
 | Active workspace/navigation and UI preferences | Pinia |
 | Active conversation selection and transient chat UI state | Pinia |
 | Remote document lists and server-owned document metadata | TanStack Query |
 | Conversation/message data from backend/platform | TanStack Query, with explicit invalidation or synchronization |
-| Ingestion status updates | Appwrite Realtime, synchronized into the relevant query cache/UI state |
+| Ingestion status updates | Poll owner-scoped FastAPI document and job endpoints from TanStack Query. |
 | Streaming answer tokens | Chat request stream state; do not persist the entire stream as global application state |
-| Durable documents, messages, jobs, and permissions | Appwrite / backend-owned persistence |
+| Durable documents, messages, and jobs | Backend-owned Cloud Firestore records |
 
 Do not use Pinia as a replacement for durable server persistence or as a second cache for all remote data. Avoid storing secrets or long-lived credentials in general-purpose client state.
 
@@ -169,7 +166,7 @@ frontend/
 ├── composables/
 ├── stores/                 # Pinia stores; UI/client state only
 ├── services/
-│   ├── appwrite/
+│   ├── firebase/
 │   └── api/
 ├── queries/                # TanStack Query definitions
 ├── types/
@@ -222,9 +219,9 @@ The exact Nuxt directory conventions must be aligned with the selected Nuxt conf
 
 Before locking the desktop authentication design, run a proof of concept to verify:
 
-- Appwrite Web SDK session behavior inside the Tauri webview.
+- Clerk sessions and Google OAuth via the system browser for Tauri.
 - Cookie behavior and cross-origin restrictions.
-- JWT/session exchange and expiration.
+- Clerk session-token acquisition, refresh, and expiry.
 - System-browser OAuth return through deep links.
 - PKCE state and verifier handling.
 - Secure refresh credential storage and logout/revocation behavior.
@@ -234,89 +231,42 @@ Do not assume browser cookie behavior is identical inside a Tauri webview.
 
 ---
 
-## 7. Appwrite Platform Stack
+## 7. Firebase Platform Stack
 
-Appwrite is the platform layer for identity, structured data, vector data, file storage, event handling, and realtime updates.
-
-| Appwrite service | Usage | Status |
+| Service | Usage | Status |
 |---|---|---|
-| **Auth** | Email/password, OAuth2 providers, MFA options, passkeys, JWT sessions | Final |
-| **Teams** | Organization membership and roles if/when multi-user workspaces are approved | Final capability; product scope dependent |
-| **TablesDB** | `profiles`, `conversations`, `messages`, `documents`, `ingestion_jobs`, `audit_events`, `quotas` | Final |
-| **VectorsDB** | `chunks` collection with fixed vector dimension and HNSW cosine index | Final |
-| **Storage** | Private file bucket, owner-scoped permissions, upload and retrieval of original files | Final |
-| **Functions** | Event hooks, small cleanup tasks, audit-related operations, and potentially ingestion | Final for hooks; D14 for ingestion |
-| **Realtime** | Document processing status and relevant conversation/list updates | Final |
-| **Backups** | Scheduled backup policy and documented restore test | Final; scope Verify |
+| Clerk | Google sign-in and session lifecycle | Selected |
+| Cloud Firestore | Application records, durable job state, and vector search | Standard edition, Native mode proposed |
+| Cloud Storage for Firebase | Private originals and approved artifacts | Selected |
+| FastAPI status endpoints | Owner-scoped document and job status | Selected |
+| Cloud Functions for Firebase (2nd gen) | Optional Storage finalization and reconciliation hooks | Ingestion execution D14 |
 
 ### 7.1 Identity and access
 
-- Use Appwrite Auth for user identity and session lifecycle.
-- Use Appwrite permissions as the first access-control layer.
-- Apply owner-only permissions to private user resources.
-- Use Teams only where the product's organization/workspace model requires them.
-- Enterprise SAML is not assumed to be built in; see D11.
-- The backend must validate the user's Appwrite identity and must not trust client-supplied owner identifiers.
+- Use Clerk and derive each resource owner from the verified token subject.
+- Deny direct client access to Firestore. Route browser reads and writes through FastAPI.
+- Model workspace membership explicitly if multi-user workspaces enter scope. Confirm Clerk enterprise sign-in requirements under D11.
 
-### 7.2 TablesDB logical records
+### 7.2 Cloud Firestore records
 
-Initial tables:
+- Use collections for `profiles`, `conversations`, `messages`, `documents`, `ingestion_jobs`, `audit_events`, and `quotas`.
+- Keep lifecycle, job, and citation writes server-owned. Use Firestore transactions for document/job state transitions, leases, and idempotent upload registration.
+- Retain an immutable `owner_id`, stable resource IDs, lifecycle timestamps, bounded pagination, and indexes per query shape. Keep internal logs and quotas private to the backend.
+- Define retention, ownership validation, and deletion for every collection.
 
-- `profiles`
-- `conversations`
-- `messages`
-- `documents`
-- `ingestion_jobs`
-- `audit_events`
-- `quotas`
+### 7.3 Firestore vector search
 
-Requirements:
+- Store typed embeddings in a server-only `chunks` collection. Start with the existing BGE model and 384 dimensions. Retain owner, document, revision, attempt, page/location, and chunk IDs alongside the embedding.
+- Use Firestore flat vector indexes and cosine distance. Deploy composite indexes that match the `owner_id` and optional document filters applied before nearest-neighbor search. Query vectors through the Python server SDK.
+- Validate every candidate against its authoritative source document and active revision before including it in model context or citations. Exclude unavailable and non-ready sources.
+- Benchmark selectivity, latency, read cost, and concurrency in a real staging project. Version embeddings and re-index on model or dimension changes. Retain the vector-store interface. [Firestore vector search](https://firebase.google.com/docs/firestore/vector-search)
 
-- Owner-only row permissions for private records.
-- Explicit owner relationship in application-level queries.
-- Indexes for common owner, status, relationship, and chronological queries.
-- Pagination for lists and history.
-- Bounded query sizes.
-- Stable identifiers and lifecycle timestamps.
-- Avoid unbounded message or document-list reads.
-- Define retention and deletion behavior for every record type.
+### 7.4 Cloud Storage for Firebase
 
-### 7.3 VectorsDB
-
-Initial collection:
-
-- Collection: `chunks`
-- Fixed vector dimension matching the selected embedding model.
-- HNSW cosine index.
-- Metadata: `owner_id`, `document_id`, `filename`, `page`, `chunk_index`, and source text or a protected source-text reference.
-
-Requirements:
-
-- Every vector must retain source-document and owner traceability.
-- Every retrieval query must include the authenticated user's allowed scope.
-- Apply explicit `owner_id` filtering as a second layer of defense.
-- Exclude deleted, deleting, failed, and non-ready documents.
-- Validate source relationships before using retrieved passages.
-- Define a re-index migration procedure for embedding model or dimension changes.
-- Load-test realistic collection sizes, filter selectivity, concurrency, and latency.
-- Keep a vector-store interface so the retrieval implementation can be replaced if platform scale or capability becomes unsuitable.
-
-**Scale risk:** VectorsDB performance at the intended production population is not assumed. Capacity must be established by a representative benchmark before the system commits to a production workload target.
-
-### 7.4 Storage
-
-- Private bucket for original documents.
-- Owner-scoped file permissions.
-- Encryption and transport security according to the selected deployment.
-- File extension allowlist plus content/signature validation.
-- File-size and page-count limits.
-- Antivirus scanning, with an independent ClamAV scan where platform scanning limits require it.
-- Sanitized display names and safe storage identifiers.
-- No public file URLs for private documents.
-- Define retention, deletion, and backup behavior.
-- Verify actual limits and scanning behavior for the deployed Appwrite version/plan.
-
----
+- Use a private bucket and an owner-scoped path such as `users/{uid}/documents/{file_id}`. FastAPI authorizes and writes uploads within a size/type allowlist. Prevent overwrite and public downloads.
+- Derive the expected object path from the verified user and the file identifier. Record the object generation at registration and use it when processing or deleting originals.
+- Validate signatures, file sizes, parser limits, and page counts in the worker. Use ClamAV before extraction. Keep generated citation links behind authenticated FastAPI access.
+- Set deletion and orphan cleanup policies. Select project, database, and bucket locations under D1. Cloud Storage for Firebase requires Blaze billing. [Storage Security Rules](https://firebase.google.com/docs/storage/security) · [Firebase storage billing](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024)
 
 ## 8. Python Backend Stack
 
@@ -335,7 +285,7 @@ Requirements:
 
 ### 8.2 Backend responsibilities
 
-- Validate the authenticated user's Appwrite JWT/session.
+- Verify Clerk session tokens and derive the actor from the verified subject.
 - Establish a trusted user context for each request.
 - Enforce resource ownership and access rules.
 - Orchestrate retrieval and answer generation.
@@ -348,33 +298,20 @@ Requirements:
 
 ### 8.3 Identity validation
 
-1. Client sends its Appwrite JWT with the API request.
-2. API validates the identity by calling Appwrite as that user.
-3. A short-lived validation cache may be used, keyed by a secure token hash.
-4. Cache lifetime must not exceed the approved token/session validity policy.
-5. Logout, revocation, and expiration behavior must be tested.
-6. API must derive owner identity from the validated identity, not request body fields.
+1. Clerk signs the user in via Google. The Vue client sends the Clerk session token in the bearer header.
+2. FastAPI verifies RS256, the configured issuer, time claims, session state, and the frontend origin.
+3. Derive the actor from the verified subject. Test expiry, logout, and cache clearing. [Clerk verification](https://clerk.com/docs/guides/sessions/manual-jwt-verification)
 
 ### 8.4 Data access and permissions
 
-- Use the Appwrite Python SDK with the user's JWT for ordinary user-scoped operations wherever supported.
-- Use a server API key only for trusted background jobs and narrowly scoped administrative tasks.
-- Keep API keys at minimum privilege and rotate them.
-- Add explicit `owner_id` filters to every relevant TablesDB and VectorsDB query as defense in depth.
-- Do not assume a server API key automatically preserves user-level permissions.
-- Every privileged operation must have a documented purpose and audit trail.
+- Use Firebase Admin SDK and Google Cloud Python clients with Application Default Credentials. Use distinct least-privilege service identities for API, worker, and deploy tasks.
+- Server SDK access is governed by IAM and bypasses client Security Rules. Enforce owner filters on collection queries, and check ownership on ID lookups, child records, and object paths. [Firestore Security Rules](https://firebase.google.com/docs/firestore/security/rules-conditions)
+- Deploy client rules and indexes through version control. Test cross-user denials with the Emulator Suite and verify IAM and vector indexes in staging.
 
 ### 8.5 SDK concurrency verification
 
-The Appwrite Python SDK uses synchronous HTTP dependencies in the current documented setup. Treat SDK calls as blocking until verified.
-
-- Verify the behavior and supported async options for the pinned SDK version.
-- Use bounded thread-pool execution for blocking SDK calls within async routes where necessary.
-- Do not allow unbounded thread creation or blocking operations to starve the API event loop.
-- Load-test concurrency and connection behavior.
-- Set explicit timeouts and safe retry policies.
-
-**Status:** Verify.
+- Use the pinned asynchronous Firestore client where supported and bounded thread offloading for synchronous token verification or Storage calls in async routes.
+- Set timeouts, retry budgets, and concurrency limits. Load-test the API and worker alongside provider dependencies.
 
 ### 8.6 Backend organization
 
@@ -399,7 +336,7 @@ backend/
 │   │   ├── conversations/
 │   │   └── citations/
 │   ├── providers/
-│   │   ├── appwrite/
+│   │   ├── firebase/
 │   │   ├── embeddings/
 │   │   ├── vector_store/
 │   │   └── llm/
@@ -436,7 +373,7 @@ Determine authorized, Ready document scope
 Create query representation
      |
      v
-Search VectorsDB with owner and document filters
+Run a Firestore vector query with owner and selected-document prefilters
      |
      v
 Validate source relationships and relevance
@@ -510,17 +447,17 @@ Requirements:
 
 ### 10.1 End-to-end pipeline
 
-1. Client uploads the original file directly to Appwrite Storage using owner-only permissions.
-2. File-created event triggers a Python ingestion unit.
+1. The client submits the original through the Clerk-authenticated FastAPI upload endpoint. The target adapter stores it in the owner-scoped Cloud Storage path.
+2. FastAPI records the object generation and transactionally creates the document and job. The worker claims the durable job.
 3. Ingestion unit validates file signature, type, size, and configured limits.
 4. File is scanned with ClamAV or the approved scanning control.
 5. Parser extracts text and source locations.
 6. Extracted content is segmented into passages.
 7. Embeddings are generated.
-8. Passages are written to VectorsDB with owner, document, page, and chunk metadata.
-9. `ingestion_jobs` is updated with progress and terminal status.
-10. Appwrite Realtime communicates status changes to the client.
-11. Document is marked Ready only after completeness and traceability checks pass.
+8. The worker writes the passages and their owner, document, page, and chunk metadata to the Firestore `chunks` collection.
+9. The worker updates sustained progress in `ingestion_jobs`.
+10. The worker checks completeness and traceability before committing the job outcome and document status.
+11. The client polls FastAPI for committed status changes.
 
 ### 10.2 Ingestion requirements
 
@@ -539,10 +476,10 @@ Requirements:
 
 **Decision:** Choose one of the following after a Phase 0 spike:
 
-- **Option A — Appwrite Python Functions:** keep ingestion execution within Appwrite.
-- **Option B — Dedicated worker containers:** Appwrite event triggers a worker-based ingestion process.
+- **Option A — Cloud Functions for Firebase (2nd gen, Python):** run ingestion from a durable job event if measured limits support it.
+- **Option B — Dedicated Python worker containers (initial implementation target):** poll and lease durable Firestore ingestion jobs. A Storage finalization function may reconcile unregistered uploads using the same idempotent registration path.
 
-The default function timeout may be short (15 seconds in some tooling defaults), while embedding model loading and large documents can require longer execution.
+Benchmark the selected trigger type and runtime with model cold starts and representative files.
 
 The ingestion logic must remain plain, reusable Python modules so it can run in either execution model.
 
@@ -556,7 +493,7 @@ The spike must measure:
 - Failure recovery and partial-index cleanup.
 - Throughput under concurrent ingestion.
 
-Do not select a worker architecture based only on assumptions about timeout values; verify the deployed Appwrite version and configuration.
+Verify execution limits and retry behavior in the selected deployment before changing the worker model.
 
 ---
 
@@ -583,10 +520,10 @@ Do not select a worker architecture based only on assumptions about timeout valu
 | Document ingestion | Independently scaled worker execution; bounded concurrency and durable job state. |
 | Embedding generation | Controlled worker concurrency based on CPU/GPU and model memory requirements. |
 | LLM calls | Provider-aware concurrency, rate limits, timeouts, and cost controls. |
-| Realtime updates | Use Appwrite Realtime; verify connection limits and capacity for the selected deployment. |
-| Structured data | Use Appwrite TablesDB with pagination, indexes, bounded queries, and load testing. |
-| Vector retrieval | Use VectorsDB with owner filters, suitable indexes, benchmarked collection sizes, and a replacement interface. |
-| Original files | Appwrite Storage with private access, configured limits, and lifecycle cleanup. |
+| Realtime updates | Poll authorized FastAPI status endpoints. Measure read volume before adding server-driven updates. |
+| Structured data | Use Cloud Firestore with pagination, indexes, bounded queries, and load testing. |
+| Vector retrieval | Use Firestore vector search with composite indexes for owner and document prefilters. Benchmark collection sizes and retain the vector-store interface. |
+| Original files | Cloud Storage for Firebase with private access, configured limits, and lifecycle cleanup. |
 
 ### 11.3 API scalability requirements
 
@@ -665,12 +602,12 @@ No fixed user-count capacity claim is made until these values and load-test evid
 
 ### 12.1 Authentication and authorization
 
-- Appwrite Auth is the identity provider.
+- Clerk is the identity provider.
 - Validate user identity for every protected backend request.
 - Apply owner-only permissions to private records and files.
 - Add explicit owner filters to every applicable data and vector query.
 - Never trust a client-supplied `owner_id`.
-- Do not use a server API key for ordinary user operations when user-scoped access is available.
+- Apply resource ownership checks to every user-originated operation that uses an IAM-scoped server SDK.
 - Keep privileged keys scoped, secret, and rotated.
 - Test cross-user isolation on every endpoint and retrieval path.
 
@@ -684,7 +621,7 @@ No fixed user-count capacity claim is made until these values and load-test evid
 - Sanitize filenames.
 - Prevent path traversal and unsafe temporary-file handling.
 - Clean up temporary and partial processing artifacts.
-- Verify Appwrite's scanning behavior and size limits; maintain an independent ClamAV control where required.
+- Validate upload size and signature server-side and scan with ClamAV before indexing.
 
 ### 12.3 AI security
 
@@ -729,7 +666,7 @@ No fixed user-count capacity claim is made until these values and load-test evid
 - Vector retrieval latency and no-evidence rate.
 - LLM latency, error rate, usage, and cost.
 - Citation validation failures.
-- TablesDB and VectorsDB consistency indicators.
+- Firestore records and vectors consistency indicators.
 - Realtime connection health.
 - Backup success and restore-test status.
 - Worker and API resource utilization.
@@ -767,7 +704,7 @@ No fixed user-count capacity claim is made until these values and load-test evid
 
 - Authentication and expired-session behavior.
 - Cross-user access isolation on every endpoint.
-- Owner-filter enforcement in TablesDB and VectorsDB.
+- Owner filters, client Security Rules, and server IAM across Firestore and Storage.
 - File validation and unsafe-file rejection.
 - Processing state transitions and retry behavior.
 - Passage-to-document traceability.
@@ -802,14 +739,14 @@ Measure percentile latency, throughput, error rates, resource use, and recovery 
 
 | Concern | Choice | Status |
 |---|---|---|
-| Appwrite | Self-hosted or Appwrite Cloud | Decision D1 |
+| Firebase | Separate managed Firebase projects per environment, Blaze billing where Cloud Storage is used | Region and data terms D1 |
 | Containers | Docker for API, frontend where applicable, and optional worker | Final |
 | Orchestration | Managed containers or Kubernetes according to measured scale and operational needs | Final direction |
 | Edge | CDN, WAF, and TLS | Final |
 | CI/CD | GitHub Actions | Final |
 | Infrastructure as Code | Terraform | Final |
 | Environments | Development, staging, production | Final |
-| Secrets | Cloud secrets manager; scoped and rotated Appwrite API keys | Final |
+| Secrets | Application Default Credentials with workload identities and least-privilege IAM. Secret Manager for residual secrets | Final |
 | Release | Staged deployment, health verification, rollback procedure | Final |
 
 ### 15.1 CI/CD quality gates
@@ -846,13 +783,13 @@ Recommended pipeline:
 
 | Area | Current prototype | Target |
 |---|---|---|
-| UI | Streamlit | Nuxt 3 web + Tauri 2 desktop |
-| UI components/styling | Prototype UI | shadcn-vue + Reka UI + daisyUI (selective) + Tailwind CSS |
+| UI | Streamlit | Nuxt 4 web + Tauri 2 desktop |
 | Frontend state | Prototype/session state | Pinia + TanStack Query for Vue |
-| Identity | None or prototype-level | Appwrite Auth and owner-scoped permissions |
-| Sessions/messages | SQLite | Appwrite TablesDB |
-| Vectors | Local Chroma | Appwrite VectorsDB; re-index required |
-| Files | Local `docs/` | Appwrite Storage |
+| UI components/styling | Prototype UI | shadcn-vue, Reka UI, and Tailwind CSS |
+| Identity | None or prototype-level | Clerk and owner-scoped access |
+| Sessions/messages | SQLite | Cloud Firestore |
+| Vectors | Local Chroma | Cloud Firestore vector search; re-index required |
+| Files | Local `docs/` | Cloud Storage for Firebase |
 | Ingestion | Upload-request processing | Event-driven Python ingestion |
 | PDF parser | PyPDF2 | pypdf |
 | Backend | Python prototype | Python 3.12+ and FastAPI |
@@ -875,19 +812,19 @@ Migration requirements:
 
 | Risk | Mitigation |
 |---|---|
-| VectorsDB scale at the target user/document volume is unproven | Benchmark early with representative data; retain a replaceable vector-store interface. |
-| Appwrite Storage limits or antivirus behavior may vary | Verify deployed version/plan; apply independent ClamAV and explicit file limits where needed. |
-| API key operations can bypass user permissions | Use user JWT wherever possible; apply owner filters; audit privileged jobs; test isolation. |
+| Firestore vector search latency and read cost at target workloads | Benchmark early with representative data; retain a replaceable vector-store interface. |
+| Untrusted files in Cloud Storage for Firebase | Enforce upload limits in Rules and scan with ClamAV before parsing. |
+| Server SDKs bypass client Security Rules | Use least-privilege IAM and enforce ownership in FastAPI and the worker. Verify cross-user isolation. |
 | Function timeout may be unsuitable for embedding workloads | Run D14 spike; use dedicated worker containers if required. |
 | Fixed vector dimension makes embedding changes expensive | Version embedding metadata; create a new collection and re-index through a migration plan. |
 | SAML may not be available as a built-in capability | Resolve D11 before enterprise SSO commitments. |
-| Tauri webview session behavior may differ from browser behavior | Prove Appwrite auth flow with a desktop authentication spike. |
-| Multiple UI libraries can create inconsistent components and styles | shadcn-vue primary; Reka UI primitives; daisyUI selective; shared tokens and component rules. |
+| Tauri webview session behavior may differ from browser behavior | Prove the Clerk Google sign-in flow with a desktop authentication spike. |
+| Multiple UI libraries can create inconsistent components and styles | Use shadcn-vue components, their Reka UI primitives, and shared Tailwind tokens. |
 | Pinia and TanStack Query may duplicate remote state | Define explicit state ownership; keep server data in TanStack Query. |
 | AI provider limits or outages affect chat | Provider abstraction, bounded concurrency, timeouts, cost controls, and safe failure states. |
 | Worker overload can delay ingestion | Bound concurrency, monitor backlog, and scale workers independently. |
 | Vendor compliance claims may not cover the product's actual deployment | Obtain reports, DPA/BAA where applicable, and conduct a product-level assessment. |
-| Platform lock-in | Keep Appwrite access behind interfaces and maintain export/migration procedures. |
+| Platform lock-in | Keep Firebase access behind interfaces and maintain export/migration procedures. |
 | Uncontrolled scale adds unnecessary operational complexity | Use measured capacity thresholds before adopting additional services or orchestration complexity. |
 
 ---
@@ -896,18 +833,18 @@ Migration requirements:
 
 | ID | Decision | Needed for |
 |---|---|---|
-| D1 | Appwrite Cloud vs self-hosted; region; DPA | Data residency, confidentiality, operations |
+| D1 | Firebase project and Firestore/Storage locations, data terms, and billing budgets | Data residency, confidentiality, operations |
 | D2 | Applicable regulations and contractual obligations | Compliance and data handling |
 | D3 | Multilingual documents and questions required? | Embedding and evaluation |
 | D4 | Peak concurrent users and documents per user | Capacity planning |
 | D5 | File tiers: Tier 1 first, then Tier 2, then OCR/media | Product scope and roadmap |
 | D8 | Supported browser list | Compatibility matrix |
 | D9 | Vertex AI data terms and region | LLM confidentiality |
-| D10 | Custom sentence-transformers embeddings vs Appwrite built-in embeddings | Confidentiality, dimension, operations |
+| D10 | Approve BGE (384 dimensions) and pin its revision, or select another embedding model | Confidentiality, dimension, operations |
 | D11 | Is enterprise SAML required? | Authentication scope |
-| D14 | Ingestion in Appwrite Functions or dedicated worker containers | Execution architecture |
+| D14 | Ingestion in Cloud Functions for Firebase or dedicated worker containers | Execution architecture |
 
-**Removed decision:** D13 (Nuxt vs SvelteKit) is removed. Nuxt 3 remains the selected frontend direction; SvelteKit is not part of this stack.
+**Removed decision:** D13 (Nuxt vs SvelteKit) is removed. Nuxt 4 remains the selected frontend direction; SvelteKit is not part of this stack.
 
 ---
 
@@ -915,15 +852,15 @@ Migration requirements:
 
 1. Approve the product requirements, supported formats, ownership rules, and lifecycle behavior.
 2. Close critical platform, data residency, regulatory, and workload decisions.
-3. Validate Nuxt 3, shadcn-vue, Reka UI, daisyUI, Tailwind CSS, and Pinia package compatibility.
+3. Validate Nuxt 4, shadcn-vue, Tailwind CSS, and Clerk Nuxt SDK compatibility.
 4. Build a small UI foundation and confirm that the component/styling layers do not conflict.
-5. Prove Appwrite authentication in web and Tauri desktop.
-6. Prove Appwrite TablesDB, Storage, VectorsDB, permissions, and Realtime behavior.
-7. Run the ingestion execution spike for D14.
+5. Prove Clerk Google sign-in in web and system-browser authentication for Tauri.
+6. Prove Firestore queries and vector indexes, private Storage uploads, Security Rules, IAM, and status listeners. Test rules and two-user isolation with Firebase emulators. Verify vector search and deployed indexes in staging.
+7. Run the ingestion execution spike for D14. Evaluate Storage finalization hooks with duplicate events and stale object generations. [Cloud Functions Storage triggers](https://firebase.google.com/docs/functions/gcp-storage-events)
 8. Benchmark embedding, vector retrieval, and LLM provider behavior.
 9. Implement secure document lifecycle and ingestion.
 10. Implement evidence-grounded chat, citations, and persisted conversations.
-11. Complete security, performance, recovery, and operational verification.
+11. Complete security, performance, recovery, and operational verification. For any existing Appwrite data, map owners to verified Clerk user IDs, copy private files, validate record counts by owner, and re-index documents before cutover.
 12. Approve production only when the E2E PRD production-readiness gate passes.
 
 ---

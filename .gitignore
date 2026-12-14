@@ -10,6 +10,8 @@ env/
 .env
 .env.*
 !.env.example
+*-firebase-adminsdk-*.json
+/backend/.secrets/
 
 # Private files if restored from the prototype
 /data/

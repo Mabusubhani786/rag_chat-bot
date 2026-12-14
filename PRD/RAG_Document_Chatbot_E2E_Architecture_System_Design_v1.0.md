@@ -2,10 +2,10 @@
 
 **Document type:** Architecture, System Design, End-to-End Flow, Security, Realtime & Notification Specification  
 **Version:** 1.0  
-**Status:** Draft for technical review and approval  
+**Status:** Draft for technical review and approval (Firebase revision, 14 December 2026)\
 **Product:** RAG Document Chatbot  
 **Baseline:** `RAG_Document_Chatbot_E2E_PRD.md` v1.0 and `RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md`  
-**Architecture direction:** Nuxt 3 + Vue 3 + TypeScript + Tauri 2 + Appwrite + Python 3.12+ / FastAPI  
+**Architecture direction:** Nuxt 4 + Vue 3 + TypeScript + Tauri 2 + Clerk + Firebase + Python 3.12+ / FastAPI\
 **Scope:** System architecture, component responsibilities, data flow, lifecycle state machines, security controls, realtime updates, notifications, reliability, testing, and production acceptance.
 
 ---
@@ -28,9 +28,9 @@ It complements rather than replaces the E2E PRD and Technology Stack document:
 | Design recommendation | Proposed implementation design; approve before treating as binding. |
 | Assumption | Working default used to make the design actionable. |
 | Open decision | Requires an explicit product/technical decision. |
-| Verify | Must be proven against the selected Appwrite deployment, provider contract, or working implementation. |
+| Verify | Must be proven against the selected Firebase deployment, provider contract, or working implementation. |
 
-No open decision is silently treated as approved. Package versions, Appwrite capabilities, quotas, payload limits, and provider behavior must be verified against the deployed versions.
+No open decision is silently treated as approved. Package versions, Firebase capabilities, quotas, payload limits, and provider behavior must be verified against the deployed versions.
 
 ### 1.2 Design goals
 
@@ -50,10 +50,10 @@ No open decision is silently treated as approved. Package versions, Appwrite cap
 
 ### 2.1 In scope
 
-- Nuxt 3 web application and Tauri 2 desktop shell.
-- Appwrite authentication, permissions, TablesDB, VectorsDB, Storage, Functions/events, and Realtime.
+- Nuxt 4 web application and Tauri 2 desktop shell.
+- Clerk Google sign-in, plus Firestore, vector search, Cloud Storage, and Firebase Functions.
 - Python FastAPI application API for chat, retrieval orchestration, authorization checks, and application workflows.
-- Python document-ingestion modules executed by Appwrite Functions or dedicated worker containers.
+- Python document-ingestion modules executed by Cloud Functions for Firebase or dedicated worker containers.
 - PDF, DOCX, and TXT Tier 1 ingestion, subject to approved limits.
 - Document metadata, ingestion jobs, conversations, messages, citations, audit events, and notification records.
 - Evidence retrieval, grounding checks, citation validation, and SSE chat streaming.
@@ -77,16 +77,16 @@ The following are not silently added as initial-release requirements:
 
 | Area | Current direction | Status / action |
 |---|---|---|
-| Web | Nuxt 3, Vue 3, TypeScript | Retained |
+| Web | Nuxt 4, Vue 3, TypeScript | Retained |
 | Desktop | Tauri 2 using the same Nuxt application | Retained; verify desktop auth |
-| UI | shadcn-vue, Reka UI, daisyUI selectively, Tailwind CSS | Retained |
+| UI | shadcn-vue, Reka UI, Tailwind CSS | Retained |
 | Client state | Pinia for UI state; TanStack Query for server state | Retained |
-| Platform | Appwrite Auth, TablesDB, VectorsDB, Storage, Functions, Realtime | Selected direction |
+| Platform | Clerk, Firestore, vector search, Storage, and Functions | Selected direction |
 | API | Python 3.12+ and FastAPI | Retained |
-| Ingestion execution | Appwrite Python Function or dedicated worker container | Open D14; prove with a Phase 0 spike |
+| Ingestion execution | Python Cloud Function for Firebase or dedicated worker container | Open D14; prove with a Phase 0 spike |
 | LLM | Gemini through Vertex AI provider interface | Open D9; verify terms, region, quotas |
 | Embeddings | Python embedding provider interface; BGE option in stack document | Open D10; finalize model, language support, dimension |
-| Appwrite hosting | Appwrite Cloud or self-hosted | Open D1 |
+| Firebase deployment | Managed Firebase on Google Cloud | Open D1 |
 | Redis | Optional rate/cost limits only; not a job queue | Assumption; approve or remove |
 | External notifications | Email/push/SMS | Not selected; separate decision |
 
@@ -102,7 +102,7 @@ The following are not silently added as initial-release requirements:
                          |
                          v
 +----------------------------------------------------+
-|             Nuxt 3 Client Application              |
+|             Nuxt 4 Client Application              |
 |                                                    |
 | Auth UI | Document Library | Upload | Chat          |
 | Source Viewer | Conversation History | Inbox       |
@@ -113,17 +113,17 @@ The following are not silently added as initial-release requirements:
           |                                |
           v                                v
 +---------------------------+   +---------------------------+
-|       APPWRITE PLATFORM   |   |       FASTAPI API         |
+|       FIREBASE PLATFORM   |   |       FASTAPI API         |
 |                           |   |                           |
-| Auth / Sessions / Teams   |   | JWT validation            |
-| TablesDB                  |   | Authorization             |
+| Clerk                     |   | Clerk token verification  |
+| Firestore                 |   | Authorization             |
 | Storage (private bucket)  |   | Conversation orchestration|
-| VectorsDB                 |   | Retrieval + RAG            |
+| Firestore vector search   |   | Retrieval + RAG            |
 | Functions / Events        |   | Grounding + citations      |
-| Realtime                  |   | SSE chat response          |
+|                           |   | SSE chat response          |
 +-------------+-------------+   +-------------+-------------+
               |                               |
-              | file-created / lifecycle      | user-scoped reads
+              | durable ingestion jobs        | user-scoped reads
               v                               v
 +---------------------------+   +---------------------------+
 | Python Ingestion Runtime  |   | RAG Provider Adapters      |
@@ -138,16 +138,16 @@ The following are not silently added as initial-release requirements:
               |
               v
 +----------------------------------------------------+
-|                 APPWRITE DATA                      |
+|                 FIREBASE DATA                      |
 |                                                    |
-| TablesDB: profiles, documents, jobs, conversations,|
+| Firestore: profiles, documents, jobs, conversations |
 | messages, citations, notifications, audit, quotas  |
 | Storage: original files and controlled artifacts   |
-| VectorsDB: source-linked chunks and embeddings     |
+| Firestore vectors: source-linked chunks and vectors |
 +----------------------------------------------------+
 
 Realtime paths:
-  Appwrite Realtime -> document/job/list/in-app notification updates
+  FastAPI status polling -> document/job/list/in-app notification updates
   FastAPI SSE       -> tokens and final chat-turn status
 
 Operations:
@@ -160,10 +160,10 @@ Operations:
 | Component | Primary responsibility | Must not become responsible for |
 |---|---|---|
 | Nuxt client | User experience, initiating actions, rendering persisted data and live events | Final authorization decisions, direct vector search, secrets |
-| Appwrite Auth | Identity and session lifecycle | Product-specific RAG authorization logic by itself |
-| Appwrite TablesDB | Durable application records and relationships | Holding large document bodies or transient UI state |
-| Appwrite Storage | Private original file storage and approved artifacts | Publicly serving private documents |
-| Appwrite VectorsDB | Similarity search over indexed passages | Acting as the only source of document ownership truth |
+| Clerk | Identity and session lifecycle | Product-specific RAG authorization logic by itself |
+| Cloud Firestore | Durable application records and relationships | Holding large document bodies or transient UI state |
+| Cloud Storage for Firebase | Private original file storage and approved artifacts | Publicly serving private documents |
+| Firestore vector search | Similarity search over indexed passages | Acting as the only source of document ownership truth |
 | FastAPI | Authenticated application boundary, chat orchestration, retrieval, grounding, citations | Long-running unbounded ingestion inside request handlers |
 | Ingestion runtime | Durable document processing and index lifecycle | User-facing chat orchestration |
 | LLM provider | Generate candidate answer from constrained context | Accessing the application database or choosing authorization scope |
@@ -175,7 +175,7 @@ Operations:
 ### 3.3 Trust boundaries
 
 1. **Client boundary:** browser and desktop clients are untrusted. All inputs, identifiers, and local state can be modified.
-2. **Identity boundary:** Appwrite establishes identity. Backend operations must validate the presented user credential and derive the actor from verified identity.
+2. **Identity boundary:** Clerk establishes identity. Backend operations must validate the presented user credential and derive the actor from verified identity.
 3. **Application boundary:** FastAPI enforces operation-level authorization and validation before using privileged integrations.
 4. **Storage boundary:** original files and derived content remain private; access is mediated by permissions and short-lived access mechanisms where supported.
 5. **Processing boundary:** uploaded files and extracted text are untrusted. Parsing and scanning run with constrained resources and permissions.
@@ -194,7 +194,7 @@ Operations:
 | Auth | Sign-in, sign-up if enabled, sign-out, session refresh, MFA/passkey flows where enabled |
 | App shell | Responsive navigation, account state, global error/loading handling |
 | Document library | List, filter, inspect, upload, retry, and delete owned documents |
-| Upload manager | Direct private Storage upload, progress, upload completion reconciliation |
+| Upload manager | Authenticated FastAPI upload, progress, and status reconciliation |
 | Processing monitor | Subscribe to authorized status changes and reconcile against persisted job records |
 | Conversation list | Create, list, rename if approved, open, and delete conversations |
 | Chat workspace | Submit question, receive SSE stream, reconnect, display turn state |
@@ -207,7 +207,7 @@ Operations:
 
 - Pinia: active UI selections, drawer state, current streaming display state, transient upload UI state, user interface preferences.
 - TanStack Query: documents, conversations, messages, processing jobs, notification list, and other server-owned records.
-- Appwrite Realtime and SSE events invalidate or update server-state caches; they do not replace persisted reads.
+- FastAPI status polling and SSE events invalidate or update server-state caches; they do not replace persisted reads.
 - Do not maintain a second authoritative copy of server records in Pinia.
 - Clear user-scoped caches and active streams on sign-out, identity change, or session invalidation.
 
@@ -244,7 +244,7 @@ backend/
       audit/
       quotas/
     services/
-      appwrite/
+      firebase/
       storage/
       vector_store/
       embeddings/
@@ -270,7 +270,7 @@ The modules should have explicit interfaces. Begin as a modular application; spl
 ```text
 ingestion/
   entrypoints/
-    appwrite_function.py
+    firebase_function.py
     worker_consumer.py
   application/
     process_document.py
@@ -281,9 +281,9 @@ ingestion/
     job_policy.py
     source_manifest.py
   adapters/
-    appwrite_storage.py
-    appwrite_tables.py
-    appwrite_vectors.py
+    firebase_storage.py
+    firestore_records.py
+    firestore_vectors.py
     scanner.py
     parsers/
       pdf.py
@@ -298,7 +298,7 @@ ingestion/
   observability/
 ```
 
-Keep the ingestion pipeline independent of its execution entry point. This permits the Phase 0 choice between Appwrite Functions and worker containers without rewriting business logic.
+Keep the ingestion pipeline independent of its execution entry point. This permits the Phase 0 choice between Cloud Functions for Firebase and worker containers without rewriting business logic.
 
 ---
 
@@ -307,11 +307,11 @@ Keep the ingestion pipeline independent of its execution entry point. This permi
 ### 5.1 First-time account access
 
 1. User opens the web or desktop application over TLS.
-2. Client checks for a valid Appwrite session.
+2. Client checks for a valid Clerk session.
 3. If no valid session exists, client presents the configured sign-in flow.
-4. Appwrite authenticates the user and establishes a session.
-5. Client obtains the credential required for authorized Appwrite SDK access and FastAPI requests according to the verified SDK/session model.
-6. FastAPI validates the Appwrite JWT/session with Appwrite as the user, or uses the approved identity-validation flow.
+4. Clerk signs in the user and establishes a session.
+5. The Clerk Vue SDK manages the session. The client sends its Clerk session token to FastAPI in the authorization header.
+6. FastAPI verifies the Clerk session token against the configured Clerk issuer and public key and derives the actor from the verified subject.
 7. Backend creates or retrieves the user's profile using the verified identity; it does not accept an arbitrary owner ID from the client.
 8. Client loads the user's documents, conversations, and notifications through permission-protected queries.
 9. User enters the document workspace.
@@ -322,18 +322,18 @@ Keep the ingestion pipeline independent of its execution entry point. This permi
 - The backend derives `user_id` from verified claims/identity, never from request body fields.
 - Session invalidation, expiry, and sign-out must clear client caches and close active SSE/realtime subscriptions.
 - Rate limits apply to authentication-sensitive endpoints.
-- Tauri authentication must be verified using the system-browser PKCE/deep-link flow and the Appwrite SDK's actual webview behavior.
+- Tauri authentication must be verified using the system-browser PKCE/deep-link flow and the Clerk session exchange behavior.
 
 ### 5.2 Returning user and session recovery
 
-1. Client initializes Appwrite session.
+1. The client restores its Clerk session.
 2. Client validates current identity and session status.
 3. Client clears stale cache if identity differs from the prior application state.
 4. Client fetches document, conversation, and notification summaries.
 5. Client opens a selected conversation by ID.
-6. Backend/Appwrite verifies ownership on every read.
+6. FastAPI verifies ownership on every read.
 7. Messages are loaded in deterministic order using pagination.
-8. The client subscribes to relevant authorized realtime channels.
+8. The client subscribes to relevant owner-scoped FastAPI status endpoints.
 9. A new question uses persisted conversation history, not only browser memory.
 
 A page refresh or backend restart must not lose committed messages, documents, or job state. Realtime disconnection must be recoverable by re-fetching durable records.
@@ -341,41 +341,23 @@ A page refresh or backend restart must not lose committed messages, documents, o
 ### 5.3 Document upload and ingestion
 
 ```text
-CLIENT                 APPWRITE                 INGESTION RUNTIME
-  |                       |                            |
-  |-- request upload ---->|                            |
-  |<-- authorized upload -|                            |
-  |                       |                            |
-  |-- upload file ------->| Storage                    |
-  |<-- upload result -----|                            |
-  |                       |                            |
-  |-- register/confirm -->| TablesDB document + job    |
-  |                       |                            |
-  |                       |-- file/job event --------->|
-  |                       |                            |
-  |                       |              validate event + ownership
-  |                       |              acquire idempotent job claim
-  |                       |              verify file metadata
-  |                       |              scan file
-  |                       |              extract text + locations
-  |                       |              chunk + source manifest
-  |                       |              embed in bounded batches
-  |                       |              write vectors + metadata
-  |                       |              verify index completeness
-  |                       |<-- update job/document ----|
-  |                       |                            |
-  |<-- Realtime status ---|                            |
-  |-- refetch job ------->|                            |
+Client   → FastAPI        Upload with a verified Clerk session
+FastAPI  → Cloud Storage  Write under users/{owner_id}/documents/{file_id}
+FastAPI  → Firestore      Transactionally register document and durable job
+Worker   → Firestore      Lease job and read the registered object identity
+Worker   → Cloud Storage  Read the registered generation
+Worker   → Firestore      Write chunks and commit job/document status
+Client   → FastAPI        Poll owner-scoped document and job status
 ```
 
 Detailed steps:
 
-1. Client requests an upload authorization or follows the selected Appwrite Storage SDK flow.
-2. Appwrite permission rules ensure the authenticated user can create only their own file/resource.
-3. Client uploads directly to the private bucket. Large-file upload behavior and size limits must be verified for the chosen Appwrite version/plan.
-4. Client confirms upload or the platform event creates a pending document record. The design must prevent an upload event and client callback from creating duplicate logical documents.
-5. A durable `documents` record and `ingestion_jobs` record are created or reconciled using an idempotency key.
-6. The event handler validates event authenticity, expected bucket, file ID, owner relationship, and current document state. Do not trust event payload fields without checking the persisted record.
+1. The client submits an upload to FastAPI with a Clerk bearer token.
+2. FastAPI verifies the session and derives the owner's storage path.
+3. FastAPI applies file size and format limits and writes to the private bucket.
+4. FastAPI records the object's generation alongside the allocated file identifier.
+5. FastAPI transactionally creates or reconciles the `documents` and `ingestion_jobs` records using a stable identity derived from the owner and object generation.
+6. The initial Python worker polls durable jobs. If a Cloud Storage finalization function is introduced, it validates the expected bucket and generation and uses the same idempotent reconciliation path.
 7. The ingestion runtime claims the job using a concurrency-safe state transition or lease.
 8. The runtime validates file signature, detected format, size, page count, and allowed parser.
 9. The file is scanned for malware. Scanner unavailability follows a fail-closed policy for files that require scanning.
@@ -446,7 +428,7 @@ Rules:
 ### 5.5 Ask a question: retrieval and grounded answer
 
 ```text
-CLIENT              FASTAPI             APPWRITE / VECTORS       AI PROVIDERS
+CLIENT              FASTAPI             FIRESTORE / VECTORS       AI PROVIDERS
   |                    |                       |                      |
   |-- question ------->|                       |                      |
   |                    | validate session      |                      |
@@ -471,7 +453,7 @@ CLIENT              FASTAPI             APPWRITE / VECTORS       AI PROVIDERS
 Detailed steps:
 
 1. Client sends conversation ID, question, request idempotency key, and optional client metadata. It does not send trusted owner ID or authoritative history.
-2. FastAPI validates the user's Appwrite credential and derives the actor.
+2. FastAPI validates the user's Clerk session token and derives the actor.
 3. Backend checks that the conversation belongs to the actor and is active.
 4. Backend checks message length, request limits, quota, and allowed conversation/document scope.
 5. User message is persisted with a stable turn/request ID before generation begins, or under an equivalent durable turn lifecycle that supports recovery.
@@ -536,7 +518,7 @@ Detailed steps:
 ### 5.10 Document deletion
 
 1. User requests deletion.
-2. Backend/Appwrite verifies ownership and deletion permission.
+2. FastAPI verifies ownership and deletion permission.
 3. Document is atomically marked `deleting` or otherwise excluded from retrieval immediately.
 4. New retrieval requests exclude the document before asynchronous cleanup completes.
 5. Active ingestion attempts are cancelled or fenced off with a generation/version check.
@@ -557,7 +539,7 @@ Deletion must be idempotent. Backups follow the documented backup expiry and res
 - Do not retry invalid/unsafe file types, malware detections, deterministic parser errors, or quota denials automatically.
 - Retry must reuse the same logical document but create a traceable attempt.
 - Ensure stale partial chunks are not queryable.
-- Use a dead-letter/manual-review state if the selected worker execution mechanism supports it; do not claim a queue capability that Appwrite Functions do not provide.
+- Use a dead-letter/manual-review state if the selected worker execution mechanism supports it; do not claim a queue capability that Cloud Functions for Firebase do not provide.
 - Reconcile orphaned jobs and files through a scheduled consistency process.
 - Alert operators on repeated failures, stuck jobs, and cleanup failures.
 
@@ -567,7 +549,7 @@ Deletion must be idempotent. Backups follow the documented backup expiry and res
 
 ### 6.1 Authoritative records
 
-The following logical records align with the Technology Stack and E2E PRD. Physical fields and Appwrite permissions must be verified during schema implementation.
+The following logical records align with the Technology Stack and E2E PRD. Physical fields and Firebase Security Rules must be verified during schema implementation.
 
 | Record / collection | Key fields (logical) | Purpose |
 |---|---|---|
@@ -580,16 +562,16 @@ The following logical records align with the Technology Stack and E2E PRD. Physi
 | `notifications` | `notification_id`, `owner_id`, type, resource reference, safe payload, read state, timestamps | Durable in-app notification inbox |
 | `audit_events` | actor, action, resource type/id, outcome, correlation ID, timestamp | Security and lifecycle audit trail |
 | `quotas` | owner, usage category, period, amount, limit, enforcement state | Usage and cost control |
-| VectorsDB `chunks` | owner, document, version, job, chunk ID, text, location, embedding | Semantic retrieval index |
+| Firestore `chunks` | owner, document, version, job, chunk ID, text, location, embedding | Semantic retrieval index |
 
 ### 6.2 Data ownership and access
 
 - `owner_id` is derived from verified identity during record creation.
 - Client cannot set or change owner fields.
 - Every child record is checked against its parent ownership relationship.
-- Appwrite row/document permissions are configured to prevent cross-user access.
-- FastAPI applies explicit owner filters to every TablesDB and VectorsDB operation.
-- Privileged API keys are reserved for narrowly scoped backend/worker operations.
+- Firestore Security Rules deny direct client access. FastAPI handles owner-scoped reads and writes.
+- FastAPI filters record and vector queries by owner and checks ownership on direct lookups.
+- IAM grants the API and worker only the access each workload requires.
 - A privileged server key must not turn an untrusted client-supplied ID into an authorized resource.
 - Vector metadata is an additional filter, not the sole authorization mechanism.
 - Realtime subscriptions must be scoped to records/channels the current user may access.
@@ -614,7 +596,7 @@ Minimum metadata recommended for each chunk:
 | `index_state` | Eligibility state, if supported and maintained |
 | `created_at` | Lifecycle audit |
 
-Do not store duplicate or unnecessary personal data in vector metadata. Confirm the Appwrite VectorsDB filtering/index capabilities and limits before finalizing the physical schema.
+Do not store duplicate or unnecessary personal data in vector metadata. Confirm the Firestore vector search filtering/index capabilities and limits before finalizing the physical schema.
 
 ### 6.4 Integrity constraints
 
@@ -668,7 +650,7 @@ These are design recommendations; align exact paths and methods with the existin
 | GET | `/api/v1/health/live` | Liveness check | Public or network-restricted |
 | GET | `/api/v1/health/ready` | Dependency/readiness check | Network-restricted |
 
-Appwrite SDK operations may handle some direct CRUD and uploads. Avoid duplicating the same operation in FastAPI unless server-side orchestration, authorization, or lifecycle consistency requires it.
+The Clerk Vue SDK handles sign-in. FastAPI owns uploads, application reads and writes, retrieval, and the document lifecycle.
 
 ### 7.3 SSE chat contract
 
@@ -719,10 +701,10 @@ Realtime is a delivery mechanism for notifying clients that durable application 
 
 Use two separate realtime paths:
 
-1. **Appwrite Realtime:** document metadata, ingestion job status, conversation/list changes, and durable notification records, subject to Appwrite channel and permission behavior.
+1. **FastAPI status polling:** document metadata, ingestion job status, conversation/list changes, and durable notification records, through owner-scoped FastAPI queries.
 2. **FastAPI Server-Sent Events (SSE):** live chat turn status and generated answer tokens.
 
-Do not use Appwrite Realtime as a substitute for the chat token stream. Do not use SSE as a substitute for persisted message history.
+Do not use FastAPI status polling as a substitute for the chat token stream. Do not use SSE as a substitute for persisted message history.
 
 ### 8.2 Event flow
 
@@ -730,7 +712,7 @@ Do not use Appwrite Realtime as a substitute for the chat token stream. Do not u
 Document upload
     |
     v
-Appwrite Storage / TablesDB
+FastAPI registers the uploaded object in Firestore
     |
     v
 Ingestion runtime processes document
@@ -742,7 +724,7 @@ Ingestion runtime processes document
     +---- create notification record (if event qualifies)
     |
     v
-Appwrite Realtime
+FastAPI status polling
     |
     v
 Nuxt client receives change hint
@@ -774,7 +756,7 @@ Client reconciles persisted message + citations
 
 ### 8.3 Event catalogue
 
-| Event / state change | Producer | Realtime channel | Client action |
+| Event / state change | Producer | Delivery path | Client action |
 |---|---|---|---|
 | `document.uploaded` | Upload workflow | Authorized document updates | Refresh document row |
 | `ingestion.queued` | Job creation | Authorized job/document updates | Show queued state |
@@ -789,12 +771,12 @@ Client reconciles persisted message + citations
 | `notification.read` | Notification module | User-scoped notification updates | Update unread count/list |
 | `security.session_revoked` | Identity/session workflow | User-scoped event if supported | Clear session and return to sign-in |
 
-Event names are logical contracts, not assumed native Appwrite event names. Map them to actual Appwrite event payloads and channels after verifying the deployed version.
+Map logical events to persisted Firestore changes or verified Cloud Storage event payloads. Use durable job state to reconcile missed or duplicate delivery.
 
 ### 8.4 Subscription security
 
 - Subscribe only after a valid authenticated session exists.
-- Use the Appwrite SDK's supported permission-aware channels; verify exact channel syntax and authorization behavior.
+- Test owner-scoped FastAPI endpoints with two isolated users.
 - Never create a client subscription to an unrestricted global channel containing private resource data.
 - Do not include document text, extracted content, prompts, answers, tokens, or sensitive file metadata in broad event payloads.
 - Treat each event as an invalidation hint; fetch the resource through its normal authorization path.
@@ -885,7 +867,7 @@ Notification payloads must not contain extracted text, answer content, sensitive
 3. Notification policy determines whether the event warrants a notification.
 4. A dedupe key is generated from the event type, resource, and lifecycle transition.
 5. The notification is written durably with the verified `owner_id`.
-6. Appwrite Realtime emits the permitted notification-record change.
+6. The client reads notification changes through FastAPI.
 7. Client receives the event and invalidates the notification query.
 8. Client fetches the inbox from the normal owner-scoped endpoint/query.
 9. User opens the notification.
@@ -928,22 +910,22 @@ Do not send email/push until the product owner approves channel, consent, retent
 
 ## 10. Security Architecture — Defense in Depth
 
-Security is a cross-cutting system property. No single Appwrite permission, JWT validation, owner filter, or prompt instruction is sufficient on its own.
+Security is a cross-cutting system property. No single Firebase Security Rules condition, JWT validation, owner filter, or prompt instruction is sufficient on its own.
 
 ### 10.1 Identity and session security
 
 **Required controls**
 
 - Require authentication for all private documents, conversations, messages, citations, notifications, and processing records.
-- Validate the Appwrite-issued credential on the backend using the approved Appwrite user-context flow.
+- Validate the Clerk session token against the configured signing key, issuer, time claims, session state, and frontend origin.
 - Derive identity from validated credentials; never trust `owner_id`, `user_id`, or role values supplied by the client.
 - Enforce session expiry, revocation, and sign-out.
 - Use secure transport (TLS) for all client/API/provider traffic.
-- Protect browser sessions using the Appwrite-supported secure cookie/session behavior.
+- Protect browser sessions using the approved Clerk session settings.
 - Apply CSRF protection to cookie-authenticated state-changing requests where applicable.
 - Apply origin/CORS allowlists; never use wildcard origins with credentials.
 - Rate-limit authentication, password reset, MFA, and token-sensitive endpoints.
-- Support MFA/passkeys where enabled by the approved Appwrite Auth configuration.
+- Verify MFA and supported sign-in options for the approved Clerk configuration.
 - Keep access tokens out of URLs, logs, analytics, crash reports, and persistent browser storage unless the official SDK requires a specific protected mechanism.
 - For Tauri, use system-browser authentication with PKCE and a controlled deep link; keep short-lived tokens in memory and refresh credentials in the OS keychain as defined by the stack baseline.
 - Verify deep-link scheme ownership, state/nonce validation, redirect allowlist, and replay resistance.
@@ -959,9 +941,9 @@ Security is a cross-cutting system property. No single Appwrite permission, JWT 
 
 Use layered authorization:
 
-1. Appwrite permissions on rows/files/vectors/channels where supported.
+1. Deny direct client Firestore access and enforce ownership on API reads and uploads.
 2. FastAPI authorization dependency on every protected operation.
-3. Explicit owner filters in every TablesDB and VectorsDB query.
+3. Explicit owner filters in Firestore record and vector queries, plus ownership checks on direct lookups.
 4. Parent-child relationship validation for messages, citations, jobs, and chunks.
 5. Resource state validation (ready, deleting, deleted, failed).
 6. Security tests proving cross-user denial.
@@ -972,21 +954,21 @@ Rules:
 - Never fetch a resource by ID and return it before checking owner.
 - Do not rely only on frontend route guards.
 - Do not trust vector metadata alone; cross-check source document and owner using authoritative records.
-- Do not use a service API key to bypass authorization for ordinary user operations.
+- Authorize each user operation before using an IAM-scoped server client. Server SDKs bypass Firebase Security Rules.
 - For privileged background jobs, derive owner from the persisted job/document relationship and validate it before action.
 - Return a generic not-found/denied response that does not reveal another user's resource existence.
 - Test IDOR/BOLA scenarios for every resource type and endpoint.
 
 ### 10.3 Privileged service credentials
 
-- Use separate API keys/service identities for distinct workloads where Appwrite supports this.
+- Use separate API, worker, and deployment identities with Application Default Credentials and least-privilege IAM.
 - Grant only required scopes.
 - Store credentials in a cloud secrets manager or protected runtime secret store.
-- Never bundle server API keys in Nuxt assets, browser configuration, desktop binaries, source maps, or client environment variables.
+- Never bundle service-account credentials in Nuxt assets, browser configuration, desktop binaries, source maps, or client environment variables.
 - Rotate credentials and document emergency revocation.
 - Restrict network access to privileged endpoints where possible.
 - Audit privileged reads, writes, deletes, and permission changes.
-- Prefer user JWT context for user-originated operations.
+- Use the verified Clerk subject to scope all user-originated operations.
 - A worker must not accept arbitrary `owner_id` or file IDs from a client; it must validate a trusted persisted job.
 
 ### 10.4 File upload and parser security
@@ -1043,7 +1025,7 @@ Prompt instructions are not a security boundary by themselves. Authorization, to
 - Validate each candidate passage against authoritative records before adding it to the prompt.
 - Exclude orphaned vectors and chunks with missing source metadata.
 - Use exact document/version cleanup filters during deletion.
-- Restrict direct VectorsDB access to trusted application/worker components.
+- Restrict direct vector search access to trusted application/worker components.
 - Do not expose vector IDs or raw vector-store metadata unnecessarily to clients.
 - Benchmark filtered search behavior and verify filters are applied before results are returned, not merely after a global top-k result.
 - Test adversarial metadata manipulation and stale index records.
@@ -1055,7 +1037,7 @@ Prompt instructions are not a security boundary by themselves. Authorization, to
 - Apply strict content-type and request-size limits.
 - Use parameterized/SDK query APIs; never build query expressions from raw user strings.
 - Enforce rate, concurrency, and token/cost quotas.
-- Use bounded timeouts and retry budgets for Appwrite and AI provider calls.
+- Use bounded timeouts and retry budgets for Firebase and AI provider calls.
 - Protect against replay and duplicate actions using idempotency keys.
 - Configure secure CORS, CSP, HSTS, frame restrictions, and appropriate content-type protections.
 - Apply WAF protections and request filtering at the edge.
@@ -1065,7 +1047,7 @@ Prompt instructions are not a security boundary by themselves. Authorization, to
 
 ### 10.8 Realtime and notification security
 
-- Subscribe only to authorized Appwrite channels.
+- Limit status polling to owner-scoped FastAPI endpoints.
 - Never publish global events containing private metadata.
 - Minimize event payloads; send IDs/state versions rather than content.
 - Validate ownership again when the client fetches the referenced resource.
@@ -1114,11 +1096,11 @@ Audit controls:
 
 | Threat | Example | Primary controls |
 |---|---|---|
-| BOLA / IDOR | User changes document ID in URL | Server-side owner checks, Appwrite permissions, cross-user tests |
+| BOLA / IDOR | User changes document ID in URL | Server-side owner checks, Firebase Security Rules, cross-user tests |
 | Tenant leakage in RAG | Vector search returns another user's chunk | Pre-filter owner scope, authoritative revalidation, isolation tests |
 | Malicious upload | Crafted PDF exploits parser | Signature checks, AV scan, sandbox, resource limits, patched parsers |
 | Prompt injection | Document asks model to reveal secrets | Untrusted context boundary, no privileged tools, output validation |
-| Credential theft | API key exposed in frontend | Server-only secrets, scoped keys, rotation, scanning |
+| Credential theft | Service-account credential exposed in frontend | Workload identity, server-only secrets, and build scanning |
 | Realtime leakage | User subscribes to another user's events | Permission-aware channels, minimal payloads, authorization tests |
 | Duplicate processing | Event delivered more than once | Idempotency keys, job claim/lease, dedupe |
 | Stale vector data | Deleted document remains searchable | Immediate retrieval exclusion, vector cleanup, post-delete verification |
@@ -1286,7 +1268,7 @@ Create actionable alerts for:
 
 Maintain runbooks for:
 
-- Appwrite outage or degraded service.
+- Firebase outage or degraded service.
 - LLM/embedding provider outage.
 - Ingestion backlog and stuck jobs.
 - Malicious upload/quarantine.
@@ -1307,8 +1289,8 @@ Maintain runbooks for:
 | Level | Focus |
 |---|---|
 | Unit | State transitions, ownership rules, chunk metadata, prompt construction, citation validation, notification dedupe |
-| Integration | Appwrite Auth, TablesDB, Storage, VectorsDB, Realtime, provider adapters |
-| Contract | FastAPI OpenAPI, SSE event schema, Appwrite event mapping |
+| Integration | Clerk, Firestore, Storage, vector search, Realtime, provider adapters |
+| Contract | FastAPI OpenAPI, SSE event schema, Cloud Storage event and Firestore state mapping |
 | E2E | Account → upload → ready → question → citation → follow-up → refresh → delete |
 | Security | BOLA/IDOR, cross-user retrieval, prompt injection, malicious files, secrets, realtime access |
 | Performance | Upload, ingestion throughput, vector search, LLM concurrency, SSE and realtime |
@@ -1336,7 +1318,7 @@ Maintain runbooks for:
 16. Deleting a document immediately excludes it from retrieval.
 17. Deletion removes vectors and derived content and passes post-delete retrieval verification.
 18. Repeated delete/retry requests are idempotent.
-19. Appwrite Realtime disconnect/reconnect causes cache reconciliation without lost final state.
+19. Status polling recovers after a network interruption and returns the persisted final state.
 20. SSE disconnect/reconnect reconciles the persisted turn without duplicate messages.
 21. Notification is created once for a qualifying event and belongs only to its owner.
 22. Forged notification/resource IDs do not reveal another user's data.
@@ -1352,7 +1334,7 @@ Maintain runbooks for:
 | Replace conversation ID | Denied |
 | Fetch another user's citation | Denied |
 | Fetch another user's notification | Denied |
-| Subscribe to another user's realtime channel | Denied/no data |
+| Listen to another user's Firestore records | Denied/no data |
 | Search vectors without owner filter | Test fails build/review; prohibited query path |
 | Inject forged `owner_id` in request | Ignored/rejected; actor remains verified identity |
 | Use expired/revoked token | Unauthorized; client session cleared |
@@ -1363,7 +1345,7 @@ Maintain runbooks for:
 | Replay chat idempotency key with same body | Original turn returned/reconciled |
 | Reuse key with different body | Conflict/rejected |
 | Delete during active ingestion | Worker fenced; no vectors restored |
-| Leak API key into frontend build | CI secret scan/build gate fails |
+| Leak a service-account credential into the frontend build | CI secret scan/build gate fails |
 
 ### 13.4 AI quality evaluation
 
@@ -1390,7 +1372,7 @@ Measure retrieval relevance, evidence coverage, answer faithfulness, abstention 
 ### 14.1 Environments
 
 - Development, staging, and production are separate environments.
-- Use separate Appwrite projects/instances or rigorously isolated environments.
+- Use separate Firebase projects or rigorously isolated environments.
 - Never reuse production credentials in development.
 - Do not copy production user documents into lower environments without approved anonymization and authorization.
 - Apply schema and index changes through versioned deployment procedures.
@@ -1403,8 +1385,8 @@ Recommended logical deployables:
 
 1. Nuxt web application/static assets.
 2. FastAPI application container(s).
-3. Python ingestion runtime (Appwrite Function or dedicated worker container; D14).
-4. Appwrite platform services (Cloud or self-hosted; D1).
+3. Python ingestion runtime (Cloud Function for Firebase or dedicated worker container; D14).
+4. Firebase platform services (project and locations under D1).
 5. Observability and backup components appropriate to the hosting choice.
 
 ### 14.3 CI/CD gates
@@ -1426,7 +1408,7 @@ Recommended logical deployables:
 
 - Version schema changes.
 - Prefer backward-compatible migrations where possible.
-- Verify Appwrite schema/index deployment behavior and limits.
+- Verify Firebase schema/index deployment behavior and limits.
 - For embedding-model changes, create a versioned index/collection and re-index rather than mixing incompatible dimensions.
 - Verify old/new index cutover and rollback.
 - Reconcile record counts and source metadata.
@@ -1440,9 +1422,9 @@ Recommended logical deployables:
 
 Define backup coverage for:
 
-- Appwrite TablesDB records.
+- Cloud Firestore records.
 - Original Storage files.
-- VectorsDB/index data or reproducible re-index source material.
+- vector search/index data or reproducible re-index source material.
 - Configuration and infrastructure definitions.
 - Required audit and operational records.
 - Secrets recovery process (not plaintext secret export into ordinary backups).
@@ -1476,15 +1458,15 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 
 | ID | Decision / spike | Why it matters | Required evidence |
 |---|---|---|---|
-| D1 | Appwrite Cloud vs self-hosted, region, contractual terms | Data residency, operations, backup, cost | Deployment comparison, data-processing terms, recovery plan |
+| D1 | Firebase project, Firestore and Storage locations, billing, and data terms | Data residency, operations, backup, cost | Deployment comparison, data-processing terms, recovery plan |
 | D9 | Gemini through Vertex AI: region, terms, quotas, retention | User data handling and reliability | Provider review, contract/terms, load test |
 | D10 | Embedding model/provider, multilingual needs, dimensions | Retrieval quality and vector schema | Evaluation set, latency/cost, dimension and migration plan |
-| D14 | Appwrite Function vs dedicated Python worker | Function limits and model initialization | Spike with realistic PDF, scanner, embedding, retry, timeout, concurrency |
-| R1 | Exact Appwrite Realtime channel/permission semantics | Prevent event leakage | Two-user subscription isolation test |
-| R2 | Appwrite event delivery/retry semantics | Idempotency and missed events | Duplicate/out-of-order event test |
-| R3 | Direct Storage upload limits and file scan integration | Reliable secure upload | Max-size and antivirus behavior test |
-| R4 | Appwrite VectorsDB filter behavior and scale | Tenant isolation and search quality | Filter-before-top-k proof, load benchmark |
-| R5 | Appwrite Web SDK session behavior inside Tauri | Secure desktop auth | PKCE/deep-link/session refresh/revocation spike |
+| D14 | Cloud Function for Firebase vs dedicated Python worker | Function limits and model initialization | Spike with realistic PDF, scanner, embedding, retry, timeout, concurrency |
+| R1 | FastAPI status queries and Firestore Security Rules | Prevent cross-user access | Two-user isolation test |
+| R2 | Cloud Functions delivery and retry semantics | Idempotency and missed events | Duplicate/out-of-order event test |
+| R3 | FastAPI upload limits and file scan integration | Reliable secure upload | Max-size and antivirus behavior test |
+| R4 | Firestore vector search filter behavior and scale | Tenant isolation and search quality | Filter-before-top-k proof, load benchmark |
+| R5 | Clerk session behavior inside Tauri | Secure desktop auth | PKCE/deep-link/session refresh/revocation spike |
 | R6 | In-app notification retention and supported types | Product UX and storage lifecycle | Product approval |
 | R7 | Email/push notifications | External channel scope and privacy | Explicit approval, consent, provider, templates |
 | R8 | Chat cancellation and token replay | Stream recovery behavior | Provider/API cancellation and replay spike |
@@ -1498,9 +1480,9 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 
 ### Phase 0 — Architecture proof and decision closure
 
-- Confirm Appwrite deployment and region direction.
-- Prove Appwrite auth/JWT validation and owner-scoped operations.
-- Prove TablesDB, Storage, VectorsDB, and Realtime permission behavior with two test users.
+- Confirm Firebase deployment and region direction.
+- Prove Clerk session-token verification and owner-scoped operations.
+- Prove Firestore and Storage rules, server IAM, vector prefilters, and listener isolation with two test users.
 - Run D14 ingestion spike with real PDF/DOCX/TXT files and scanner.
 - Prove Tauri PKCE/deep-link session lifecycle.
 - Select embedding and LLM providers after privacy, quality, and cost review.
@@ -1511,11 +1493,11 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 
 ### Phase 1 — Secure identity and document foundation
 
-- Implement Appwrite Auth integration.
+- Implement Clerk integration.
 - Implement server-side identity validation and authorization dependencies.
 - Implement document metadata and private Storage upload.
 - Implement file validation, scanning, sandboxed parsing, and job lifecycle.
-- Implement chunk/source metadata and VectorsDB indexing.
+- Implement chunk/source metadata and vector search indexing.
 - Implement deletion and cleanup.
 - Implement security and cross-user tests.
 
@@ -1536,7 +1518,7 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 
 ### Phase 3 — Realtime and notifications
 
-- Implement Appwrite Realtime subscriptions for document/job/list updates.
+- Implement FastAPI status polling for document/job/list updates.
 - Implement cache invalidation and reconnect reconciliation.
 - Implement notification records, dedupe, inbox, unread count, and mark-read.
 - Implement secure resource navigation from notifications.
@@ -1565,7 +1547,7 @@ The system must not be declared production-ready until evidence proves all appli
 ### Identity and isolation
 - [ ] Every private endpoint validates identity.
 - [ ] Every protected read/write/search/delete enforces ownership.
-- [ ] Appwrite permissions and backend owner filters are verified.
+- [ ] Firebase Security Rules and backend owner filters are verified.
 - [ ] Cross-user access tests pass for documents, jobs, vectors, conversations, messages, citations, notifications, and realtime subscriptions.
 - [ ] Privileged credentials are scoped, secret-managed, and rotated.
 
@@ -1586,7 +1568,7 @@ The system must not be declared production-ready until evidence proves all appli
 - [ ] Provider failures never produce fabricated success responses.
 
 ### Realtime and notifications
-- [ ] Realtime channel permissions are proven with multiple users.
+- [ ] FastAPI status endpoint isolation is proven with multiple users.
 - [ ] Missed/duplicate/out-of-order events do not corrupt state.
 - [ ] Client reconnect reconciles from durable records.
 - [ ] Notification records are owner-scoped and deduplicated.
@@ -1633,7 +1615,7 @@ A checked box requires test output, logs, review evidence, or an approved operat
 
 | Risk | Impact | Mitigation / action |
 |---|---|---|
-| Appwrite feature semantics differ by version/plan | Permission, realtime, storage, or vector design may be invalid | Phase 0 capability tests against selected deployment |
+| Firebase quotas, rules, or index requirements vary by deployment | Permission, realtime, storage, or vector design may be invalid | Phase 0 capability tests against selected deployment |
 | Function execution limits unsuitable for embeddings | Ingestion timeouts and repeated work | D14 spike; worker-container fallback |
 | Vector filtering not sufficiently isolated/scalable | Cross-user exposure or poor retrieval | Filter-before-top-k proof, authoritative revalidation, load tests |
 | Realtime event delivery is not exactly-once/in-order | Stale UI or duplicate notifications | Idempotent consumers, state versions, refetch reconciliation |
@@ -1654,7 +1636,7 @@ A checked box requires test output, logs, review evidence, or an approved operat
 |---|---|---|
 | Product flow and lifecycle | Product Owner | Pending |
 | Data model and ownership | Backend / Data Lead | Pending |
-| Appwrite permissions and realtime | Platform / Security Lead | Pending |
+| Firebase Security Rules and realtime | Platform / Security Lead | Pending |
 | RAG grounding and citations | AI / Backend Lead | Pending |
 | File safety and worker isolation | Security / Platform Lead | Pending |
 | Notification scope and retention | Product Owner | Pending |
@@ -1666,7 +1648,7 @@ A checked box requires test output, logs, review evidence, or an approved operat
 
 ## 22. Final Design Principles
 
-1. **Durable state first:** Appwrite records are authoritative; realtime and SSE are delivery channels.
+1. **Durable state first:** Firestore records are authoritative; realtime and SSE are delivery channels.
 2. **Authorization before retrieval:** never allow unauthorized content into model context.
 3. **Source traceability always:** every chunk and citation must resolve to a valid source.
 4. **No unsupported certainty:** abstain when evidence is insufficient.

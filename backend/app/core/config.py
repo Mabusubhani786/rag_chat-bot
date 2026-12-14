@@ -1,4 +1,4 @@
-"""Validated configuration for local development and Appwrite deployments."""
+"""Validated configuration for the backend and its cloud integrations."""
 
 import re
 from pathlib import Path
@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     appwrite_collection_id: ResourceId = "chunks"
     appwrite_bucket_id: ResourceId = "originals"
 
+    firebase_project_id: str = ""
+    firebase_storage_bucket: str = ""
+    firebase_credentials_file: Path | None = None
+
+    clerk_issuer: Annotated[str, Field(pattern=r"^(?:https://[A-Za-z0-9.-]+|)$")] = ""
+    clerk_jwt_key: str = ""
+
     vertex_project: str = ""
     vertex_location: str = ""
     vertex_model: str = ""
@@ -54,6 +61,10 @@ class Settings(BaseSettings):
         """Anchor local storage and require explicit provider settings in Appwrite mode."""
         if BACKEND_ENV_FILE is not None and not self.local_db.is_absolute():
             self.local_db = BACKEND_ROOT / self.local_db
+        if bool(self.clerk_issuer) != bool(self.clerk_jwt_key):
+            raise ValueError("Set both RAG_CLERK_ISSUER and RAG_CLERK_JWT_KEY to enable Clerk.")
+        if self.clerk_issuer and (self.mode == "appwrite" or not self.cors_origins or "*" in self.cors_origins):
+            raise ValueError("Clerk requires local mode and explicit frontend origins.")
         if self.mode == "appwrite":
             required = (
                 self.appwrite_endpoint,

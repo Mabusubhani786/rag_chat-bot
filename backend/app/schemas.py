@@ -43,6 +43,15 @@ class Actor(BaseModel):
     token: str = Field(exclude=True, repr=False)
 
 
+class UserProfile(BaseModel):
+    """App-owned profile keyed by the verified Clerk user ID."""
+
+    id: ResourceId
+    owner_id: ResourceId
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
 class DocumentView(BaseModel):
     id: ResourceId
     filename: str

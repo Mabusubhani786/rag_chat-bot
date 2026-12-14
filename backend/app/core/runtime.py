@@ -1,6 +1,6 @@
 """Lifecycle management for the backend and worker dependencies."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 
@@ -11,6 +11,7 @@ from app.modules.chat import Chat
 from app.providers.appwrite import AppwritePlatform
 from app.providers.contracts import Models, Platform
 from app.providers.local import LocalModels, LocalPlatform
+from app.schemas import Actor
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Runtime:
     platform: Platform
     models: Models
     chat: Chat
+    authenticate: Callable[[str], Actor]
 
 
 @contextmanager
@@ -46,4 +48,9 @@ def open_runtime(settings: Settings) -> Iterator[Runtime]:
             vertex = VertexModels(settings)
             stack.callback(vertex.close)
             models = vertex
-        yield Runtime(settings, platform, models, Chat(platform, models, settings))
+        authenticate: Callable[[str], Actor] = platform.authenticate
+        if settings.clerk_issuer:
+            from app.providers.clerk import ClerkAuth
+
+            authenticate = ClerkAuth(settings)
+        yield Runtime(settings, platform, models, Chat(platform, models, settings), authenticate)
