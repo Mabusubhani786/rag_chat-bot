@@ -22,5 +22,10 @@ export default defineNuxtConfig({
     componentDir: "@/components/ui",
   },
   compatibilityDate: "2025-07-15",
-  devtools: { enabled: true },
+  devtools: { enabled: false },
+  vite: {
+    server: {
+      hmr: { overlay: false },
+    },
+  },
 });
