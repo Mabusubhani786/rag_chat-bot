@@ -8,13 +8,21 @@ env/
 
 # Environment
 .env
+.env.*
+!.env.example
 
-# Data / artifacts
-data/
-docs/
-uploads/
+# Private files if restored from the prototype
+/data/
+/docs/
+/uploads/
 
 # OS / editor
 .DS_Store
 .idea/
 .vscode/
+
+# Backend runtime and tooling
+.runtime/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
