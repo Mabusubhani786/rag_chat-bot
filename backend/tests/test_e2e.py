@@ -286,3 +286,250 @@ def test_request_limits_and_ownership_fields(client: TestClient, settings: Setti
     assert response.status_code == 422
     assert "bob" not in response.text
     assert response.headers["X-Request-ID"] == response.json()["request_id"]
+
+
+def test_inbox_lifecycle_deduplication_and_ownership(client: TestClient, settings: Settings) -> None:
+    document_id = upload(client, "private-filename.txt", NOTE)
+    worker(settings)
+    with open_runtime(settings) as runtime:
+        assert run_once(runtime.platform, runtime.models, settings) == 0
+    path = "/api/v1/notifications"
+    response = client.get(path, headers=ALICE)
+    assert response.status_code == 200
+    ready, = response.json()
+    assert ready["type"] == "document_ready"
+    assert ready["resource_id"] == document_id
+    assert "private-filename" not in response.text
+    assert "200 milliliters" not in response.text
+    assert client.get(path, headers=BOB).json() == []
+    assert client.get(path + "/unread-count", headers=ALICE).json() == {"count": 1}
+    mark = f"{path}/{ready['id']}/read"
+    assert client.post(mark, headers=BOB).status_code == 404
+    read_at = client.post(mark, headers=ALICE).json()["read_at"]
+    assert read_at
+    assert client.post(mark, headers=ALICE).json()["read_at"] == read_at
+    assert client.delete(f"/api/v1/documents/{document_id}", headers=ALICE).status_code == 202
+    worker(settings)
+    assert client.get(path + "/unread-count", headers=ALICE).json() == {"count": 1}
+    assert client.get(path + "?limit=1", headers=ALICE).json()[0]["type"] == "document_deleted"
+    assert client.post(path + "/read-all", headers=ALICE).status_code == 204
+    assert client.get(path + "/unread-count", headers=ALICE).json() == {"count": 0}
+
+
+def test_conversation_deletion_blocks_inflight_turn(client: TestClient, settings: Settings) -> None:
+    upload(client, "orchid.txt", NOTE)
+    worker(settings)
+    chat_id = conversation(client)
+    path = f"/api/v1/conversations/{chat_id}"
+    committed = events(submit(client, chat_id, {"question": QUESTION}))["answer.completed"]
+    assert client.delete(path, headers=BOB).status_code == 404
+    select = LocalModels().select
+
+    def delete_before_commit(*args: Any) -> QuoteSelection:
+        with TestClient(create_app(settings)) as other:
+            assert other.delete(path, headers=ALICE).status_code == 202
+        return select(*args)
+
+    with patch.object(LocalModels, "select", side_effect=delete_before_commit):
+        pending = events(submit(client, chat_id, {"question": QUESTION, "request_id": "pending"}))
+    assert pending["turn.failed"]["code"] == "not_found"
+    assert client.get(path + "/messages", headers=ALICE).status_code == 404
+    assert client.get(f"/api/v1/turns/{committed['id']}", headers=ALICE).status_code == 404
+    with LocalPlatform(settings).connect() as db:
+        assert db.execute("SELECT count(*) FROM records WHERE kind='messages'").fetchone() == (0,)
+
+
+def test_scanner_outage_and_incomplete_index_recover(client: TestClient, settings: Settings) -> None:
+    from subprocess import CompletedProcess, TimeoutExpired
+    from time import time
+
+    document_id = upload(client, "orchid.txt", NOTE)
+    path = f"/api/v1/documents/{document_id}"
+    scanner = settings.model_copy(update={"clamdscan": "test-scanner"})
+    owner = Actor(id="alice", token=ALICE_TOKEN)
+
+    def make_due() -> None:
+        with open_runtime(settings) as runtime:
+            document = runtime.platform.get(Document, owner, document_id)
+            assert document is not None
+            assert apply_revision(runtime.platform, revise(document, "queued", due=int(time()) - 1))
+
+    with patch("app.modules.ingestion.subprocess.run", side_effect=TimeoutExpired("test-scanner", 1)):
+        worker(scanner)
+    queued = client.get(path, headers=ALICE).json()
+    assert queued["status"] == "queued"
+    assert "scanning is unavailable" in queued["error"]
+    assert client.get(path + "/content", headers=ALICE).status_code == 404
+    make_due()
+    with patch.object(LocalPlatform, "index", return_value=None):
+        worker(settings)
+    assert client.get(path, headers=ALICE).json()["status"] == "queued"
+    make_due()
+    worker(settings)
+    assert client.get(path, headers=ALICE).json()["status"] == "ready"
+
+    rejected = upload(client, "rejected.txt", NOTE)
+    with patch("app.modules.ingestion.subprocess.run", return_value=CompletedProcess("test-scanner", 1)):
+        worker(scanner)
+    assert client.get(f"/api/v1/documents/{rejected}", headers=ALICE).json()["status"] == "failed"
+
+
+def test_expired_lease_recovers_and_stale_worker_cannot_write(client: TestClient, settings: Settings) -> None:
+    from time import time
+
+    from app.modules.ingestion import prepare_passages
+
+    document_id = upload(client, "orchid.txt", NOTE)
+    actor = Actor(id="alice", token=ALICE_TOKEN)
+    with open_runtime(settings) as runtime:
+        document = runtime.platform.get(Document, actor, document_id)
+        assert document is not None
+        expired = revise(document, "processing", due=int(time()) - 1, attempts=1, attempt_id="expired-attempt")
+        assert apply_revision(runtime.platform, expired)
+        passages = prepare_passages(expired, "expired-attempt", runtime.models.embedding_model, [(None, NOTE.decode())], 5)
+        with pytest.raises(AppError):
+            runtime.platform.index(passages, runtime.models.embed([passage.text for passage in passages]))
+    worker(settings)
+    assert client.get(f"/api/v1/documents/{document_id}", headers=ALICE).json()["status"] == "ready"
+    with LocalPlatform(settings).connect() as db:
+        assert db.execute("SELECT count(*) FROM passages WHERE attempt_id='expired-attempt'").fetchone() == (0,)
+
+
+def test_websocket_hints_require_origin_and_respect_ownership(settings: Settings) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    origin = {"Origin": "http://localhost:3000"}
+    config = settings.model_copy(update={"realtime_poll_seconds": 0.1})
+    with TestClient(create_app(config)) as http:
+        with (
+            pytest.raises(WebSocketDisconnect),
+            http.websocket_connect("/api/v1/events", headers={"Origin": "https://other.example"}),
+        ):
+            pytest.fail("Accepted an untrusted origin")
+        with http.websocket_connect("/api/v1/events", headers=origin) as denied:
+            denied.send_text("invalid")
+            with pytest.raises(WebSocketDisconnect) as error:
+                denied.receive_json()
+            assert error.value.code == 1008
+        with (
+            http.websocket_connect("/api/v1/events", headers=origin) as alice,
+            http.websocket_connect("/api/v1/events", headers=origin) as bob,
+        ):
+            alice.send_text(ALICE_TOKEN)
+            bob.send_text(BOB_TOKEN)
+            assert alice.receive_json() == {"type": "workspace.resync"}
+            assert bob.receive_json() == {"type": "workspace.resync"}
+            upload(http, "orchid.txt", NOTE)
+            for _ in range(20):
+                message = alice.receive_json()
+                if message == {"type": "documents.changed"}:
+                    break
+            else:
+                pytest.fail("No document change hint")
+            assert bob.receive_json() == {"type": "ping"}
+            worker(settings)
+            for _ in range(30):
+                if alice.receive_json() == {"type": "notifications.changed"}:
+                    break
+            else:
+                pytest.fail("No inbox change hint")
+        with http.websocket_connect("/api/v1/events", headers=origin) as reconnected:
+            reconnected.send_text(ALICE_TOKEN)
+            assert reconnected.receive_json() == {"type": "workspace.resync"}
+            assert http.get("/api/v1/notifications/unread-count", headers=ALICE).json() == {"count": 1}
+
+
+def test_retention_removes_expired_history_and_notifications(client: TestClient, settings: Settings) -> None:
+    from datetime import timedelta
+
+    from app.schemas import Conversation, Notification, Turn, now
+
+    old = now() - timedelta(days=91)
+    with open_runtime(settings) as runtime:
+        conversation_record = Conversation(id="old-chat", owner_id="alice", title="Expired", created_at=old)
+        assert runtime.platform.create(conversation_record)
+        assert runtime.platform.create(Turn(
+            owner_id="alice", conversation_id="old-chat", request_id="old-turn", question="Old question",
+            answer="Old answer", citations=[], abstained=True, created_at=old, document_ids=[],
+        ))
+        assert runtime.platform.create(Notification(
+            id="old-alert", owner_id="alice", resource_id="old-file", title="Ready", body="A document is ready.",
+            type="document_ready", created_at=old,
+        ))
+    retained = conversation(client)
+    with open_runtime(settings) as runtime:
+        retention = settings.model_copy(update={"conversation_retention_days": 90})
+        assert run_once(runtime.platform, runtime.models, retention) == 0
+    assert client.get("/api/v1/conversations/old-chat", headers=ALICE).status_code == 404
+    assert client.get(f"/api/v1/conversations/{retained}", headers=ALICE).status_code == 200
+    assert client.get("/api/v1/notifications", headers=ALICE).json() == []
+
+
+def test_redis_quota_is_shared_and_recovers(settings: Settings) -> None:
+    from os import environ
+    from time import monotonic, sleep
+    from uuid import uuid4
+
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    endpoint = environ.get("DOCUMIND_TEST_REDIS_URL")
+    if not endpoint:
+        pytest.skip("Set DOCUMIND_TEST_REDIS_URL to test with a disposable Redis server.")
+    config = settings.model_copy(update={
+        "redis_url": SecretStr(endpoint), "redis_key_prefix": f"documind:test:{uuid4().hex}",
+        "rate_window_seconds": 2, "chat_rate_limit": 1, "upload_rate_limit": 1,
+    })
+    with TestClient(create_app(config)) as first, TestClient(create_app(config)) as second:
+        chat_id = conversation(first)
+        payload = {"question": QUESTION, "request_id": "redis-first"}
+        saved = events(submit(first, chat_id, payload))["answer.completed"]
+        assert events(submit(second, chat_id, payload))["answer.completed"] == saved
+        denied = events(submit(second, chat_id, {**payload, "request_id": "redis-next"}))
+        assert denied["turn.failed"]["code"] == "rate_limited"
+        assert denied["turn.failed"]["retry_after"] >= 1
+        bob_chat = conversation(second, BOB)
+        assert "answer.completed" in events(submit(second, bob_chat, payload, BOB))
+        upload(first, "orchid.txt", NOTE)
+        limited = second.post("/api/v1/documents/upload", files={"file": ("orchid.txt", NOTE)}, headers=ALICE)
+        assert limited.status_code == 429
+        assert int(limited.headers["Retry-After"]) >= 1
+        with patch("redis.Redis.eval", side_effect=RedisConnectionError):
+            unavailable = events(submit(second, chat_id, {**payload, "request_id": "redis-outage"}))
+            assert unavailable["turn.failed"]["code"] == "quota_unavailable"
+            assert events(submit(second, chat_id, payload))["answer.completed"] == saved
+        expiry = monotonic() + 4
+        while monotonic() < expiry:
+            completed = events(submit(second, chat_id, {**payload, "request_id": "redis-next"}))
+            if "answer.completed" in completed:
+                break
+            sleep(0.1)
+        else:
+            pytest.fail("The shared quota did not reset")
+
+
+def test_model_provider_switch_reindexes_existing_document(client: TestClient, settings: Settings) -> None:
+    class TestVertex(LocalModels):
+        embedding_model = "test-vertex-revision"
+
+        def close(self) -> None:
+            pass
+
+    document_id = upload(client, "orchid.txt", NOTE)
+    worker(settings)
+    new_settings = settings.model_copy(update={"model_provider": "vertex"})
+    path = f"/api/v1/documents/{document_id}"
+    with (
+        patch("app.providers.vertex.VertexModels", return_value=TestVertex()) as provider,
+        TestClient(create_app(new_settings)) as switched,
+    ):
+        assert switched.post(path + "/reindex", headers=BOB).status_code == 404
+        assert switched.post(path + "/reindex", headers=ALICE).json()["status"] == "queued"
+        assert switched.post(path + "/reindex", headers=ALICE).json()["status"] == "queued"
+        worker(new_settings)
+        assert switched.get(path, headers=ALICE).json()["status"] == "ready"
+        chat_id = conversation(switched)
+        result = events(submit(switched, chat_id, {"question": QUESTION}))
+        assert "200 milliliters" in result["answer.completed"]["answer"]
+    assert provider.call_count == 2
+    with LocalPlatform(settings).connect() as db:
+        assert db.execute("SELECT DISTINCT model FROM passages").fetchall() == [("test-vertex-revision",)]

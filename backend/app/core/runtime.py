@@ -9,8 +9,9 @@ import httpx
 from app.core.config import Settings
 from app.modules.chat import Chat
 from app.providers.appwrite import AppwritePlatform
-from app.providers.contracts import Models, Platform
+from app.providers.contracts import Models, Originals, Platform
 from app.providers.local import LocalModels, LocalPlatform
+from app.providers.rate_limits import RateLimits
 from app.schemas import Actor
 
 
@@ -22,6 +23,7 @@ class Runtime:
     chat: Chat
     authenticate: Callable[[str], Actor]
     sync_profile: Callable[[Actor], None] | None
+    limits: RateLimits | None = None
 
 
 @contextmanager
@@ -29,13 +31,10 @@ def open_runtime(settings: Settings) -> Iterator[Runtime]:
     """Create process-local provider clients and release them on shutdown."""
     with ExitStack() as stack:
         platform: Platform
-        models: Models
+        models: Models = LocalModels()
         if settings.mode == "local":
             platform = LocalPlatform(settings)
-            models = LocalModels()
         else:
-            from app.providers.vertex import VertexModels
-
             client = stack.enter_context(
                 httpx.Client(
                     base_url=settings.appwrite_endpoint,
@@ -46,6 +45,9 @@ def open_runtime(settings: Settings) -> Iterator[Runtime]:
                 )
             )
             platform = AppwritePlatform(settings, client)
+        if settings.mode == "appwrite" or settings.model_provider == "vertex":
+            from app.providers.vertex import VertexModels
+
             vertex = VertexModels(settings)
             stack.callback(vertex.close)
             models = vertex
@@ -68,5 +70,18 @@ def open_runtime(settings: Settings) -> Iterator[Runtime]:
             if settings.firebase_collections_enabled and isinstance(platform, LocalPlatform):
                 from app.providers.firestore_platform import FirestorePlatform
 
-                platform = FirestorePlatform(database, platform, settings.provider_timeout)
-        yield Runtime(settings, platform, models, Chat(platform, models, settings), authenticate, sync_profile)
+                originals: Originals = platform
+                if settings.originals_provider == "cloud":
+                    from firebase_admin import storage
+
+                    from app.providers.cloud_originals import CloudOriginals
+
+                    originals = CloudOriginals(
+                        storage.bucket(app=firebase_app), platform, settings.provider_timeout, settings.max_upload_bytes
+                    )
+                platform = FirestorePlatform(database, originals, settings.provider_timeout, authenticate)
+        limits = None
+        if settings.redis_url.get_secret_value():
+            limits = RateLimits(settings)
+            stack.callback(limits.close)
+        yield Runtime(settings, platform, models, Chat(platform, models, settings, limits), authenticate, sync_profile, limits)

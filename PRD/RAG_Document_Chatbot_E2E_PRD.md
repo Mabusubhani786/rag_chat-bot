@@ -1088,7 +1088,7 @@ A failed critical condition blocks production approval. Exceptions require docum
 
 ## 18. Delivery Phases
 
-See the [E2E implementation plan](DocuMind_E2E_Implementation_Plan.md) for the current code status, remaining work, and verification evidence.
+See the [E2E implementation plan](Implementation_Plan/README.md) for the current code status, remaining work, and verification evidence.
 
 Phases describe product capability and verification outcomes, not implementation technologies.
 

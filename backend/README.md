@@ -2,7 +2,7 @@
 
 The application uses `/api/v1`. The API and ingestion worker share durable data and can run as separate processes. Local mode uses SQLite and a deterministic lexical model.
 
-Firebase is the target production platform. The Firestore adapter stores application records, ingestion jobs, and vectors. The local original-file store keeps private file bytes in SQLite until a Cloud Storage adapter is available. See the [E2E implementation plan](../PRD/DocuMind_E2E_Implementation_Plan.md).
+Firebase is the target production platform. The Firestore adapter stores application records, ingestion jobs, and vectors. Original files use SQLite by default. Set `RAG_ORIGINALS_PROVIDER=cloud` to write new originals to a private Cloud Storage bucket. See the [E2E implementation plan](../PRD/Implementation_Plan/README.md).
 
 ## Firebase Admin and Cloud Storage
 
@@ -35,7 +35,7 @@ Nuxt redirects signed-out workspace requests to `/login` before rendering protec
 
 Set `RAG_FIREBASE_PROFILES_ENABLED=true` and install both the `clerk` and `firebase` extras to persist profiles in Firestore. The configured Firebase Admin identity needs Firestore read and write access. A verified `GET /api/v1/me` creates the profile and stores the session's hashed ID, authorized origin, and token timestamps. The API continues to verify every bearer token with Clerk's public key. Existing SQLite profiles are represented in Firestore at the next verified account check.
 
-Set `RAG_FIREBASE_COLLECTIONS_ENABLED=true` alongside the profile setting to store documents, ingestion jobs, conversations, messages, and chunks in Firestore. The API and worker must load the same backend environment and run on the same machine with the same `RAG_LOCAL_DB`, since SQLite stores the original file bytes. The app creates the collections as uploads, ingestion, and chat write records. This switch applies to new Firestore activity, so keep any existing SQLite workspace database available for its older records.
+Set `RAG_FIREBASE_COLLECTIONS_ENABLED=true` alongside the profile setting to store workspace data in Firestore. The API and worker must load the same backend settings. Run both against the same SQLite file when using SQLite originals, including while older originals still rely on SQLite fallback. Cloud-mode uploads use owner-scoped object paths and the API proxies downloads. The app creates collections as uploads, ingestion, and chat write records.
 
 ## Firestore schema migration
 
@@ -68,7 +68,7 @@ In a checkout, both processes read `backend/.env` regardless of their working di
 From `backend/`, install dependencies with `uv sync`. Run the API and worker in separate terminals.
 
 ```sh
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --ws websockets-sansio --ws-max-size 4096 --ws-max-queue 4
 uv run python -m workers.ingestion
 ```
 
@@ -83,7 +83,26 @@ Run `uv run pytest` from `backend/` to verify the API and ingestion workflow.
 5. Read `turn.accepted`, `turn.status`, and either `answer.completed` or `turn.failed` from the SSE stream. An accepted event includes the turn ID. Recover completed results with `GET /api/v1/turns/{id}` or resubmit with the same request ID. Before completion the API may return 404 for that turn ID.
 6. Read an authorized citation from `GET /api/v1/turns/{id}/citations/{chunk_id}`. Download its original with `GET /api/v1/documents/{document_id}/content`. Deleting a document immediately blocks retrieval and citation resolution. The worker then removes the file and passages.
 
-The worker accepts text PDFs, DOCX, and UTF-8 TXT. It preserves PDF page numbers and rejects unsupported, empty, encrypted, unreadable, or over-limit files. The Firestore path uses the local lexical model to select verbatim evidence. The legacy Appwrite path can use Gemini for quote selection. The server verifies each quote against the retrieved passage, persists the result, and sends the final SSE event. It abstains when evidence is insufficient or citation validation fails. A request with no explicit document scope searches the 40 newest eligible documents. Use explicit IDs to query older documents.
+The worker accepts text PDFs, DOCX, and UTF-8 TXT. It preserves PDF page numbers and rejects unsupported, empty, encrypted, unreadable, or over-limit files. The default lexical model selects verbatim evidence locally. The optional Vertex provider selects quotations with Gemini and uses pinned BGE embeddings. The server verifies each quote against the retrieved passage, persists the result, and sends the final SSE event. It abstains when evidence is insufficient or citation validation fails. A request with no explicit document scope searches the 40 newest eligible documents. Use explicit IDs to query older documents.
+
+## Firestore production model
+
+Run `uv sync --extra firebase --extra clerk --extra production` from `backend/`. Set `RAG_MODEL_PROVIDER=vertex` in both API and worker environments. Set the Vertex project, region, Gemini model, pinned BGE revision, and `RAG_CLAMDSCAN` from the environment template. Use Application Default Credentials with Vertex access. Keep the API and worker on the same model revision during rollout. Use `POST /api/v1/documents/{id}/reindex` as the document owner to queue originals indexed with an older embedding model. While a document is queued or processing again, the API hides its evidence until verification succeeds.
+
+## Notifications and conversation retention
+
+- `GET /api/v1/notifications` lists the current user's inbox with `limit` and `offset`.
+- `GET /api/v1/notifications/unread-count` returns the persisted unread count. Use `POST /api/v1/notifications/{id}/read` or `POST /api/v1/notifications/read-all` to acknowledge entries.
+- `DELETE /api/v1/conversations/{id}` blocks history and citations immediately. SQLite removes turns in the same transaction. The Firestore worker clears queued history in batches. Conversation expiry is disabled by default. A positive `RAG_CONVERSATION_RETENTION_DAYS` expires conversations from creation. The worker deletes notifications older than `RAG_NOTIFICATION_RETENTION_DAYS`, which defaults to 90.
+- Firestore commits a notification delivery flag with qualifying document transitions. The worker creates the inbox entry and clears the flag in a transaction. The notification key prevents duplicate entries when a worker retries.
+
+## Redis and live updates
+
+Set `RAG_REDIS_URL` across API instances to enable shared chat, upload, and retry quotas. Provider calls, new uploads, and processing retries fail closed when Redis is unavailable. GET requests and already committed chat replays remain available. A blocked REST request returns 429 with `Retry-After`. A blocked chat emits `turn.failed` with `retry_after`. Protect Redis with a private network and the appropriate credentials.
+
+Connect the browser to `/api/v1/events` from an allowed origin and send the current Clerk token as the first text frame within five seconds. The API emits `workspace.resync` after authentication. Refetch the corresponding REST data on `documents.changed` or `notifications.changed`, and reload both on reconnect. An optional `pong` text frame can answer a `ping` event. Reconnect with a fresh token after close code 1008. Treat 1013 as temporary and reconnect with backoff. Document, notification, and unread changes are inferred from shared workspace records, so separate API instances can serve connections while the worker runs independently. Chat continues to use SSE.
+
+The integration suite accepts `FIRESTORE_EMULATOR_HOST` and `DOCUMIND_TEST_REDIS_URL` for disposable local test services. Firestore integration uses an isolated demo project and generated Clerk test signatures.
 
 ## Legacy Appwrite environment
 
@@ -113,4 +132,4 @@ Rows are ordered by Appwrite's built-in creation time and ID. Each ingestion job
 
 ### Verification boundary
 
-Local tests exercise the API-to-worker flow. Appwrite tests verify representative request shapes and permissions with mocked responses. The current worker polls durable registrations. See the [verification ledger](../PRD/DocuMind_E2E_Implementation_Plan.md#verification-ledger) for current evidence and the remaining production checks.
+Local tests exercise the API-to-worker flow. Appwrite tests verify representative request shapes and permissions with mocked responses. The current worker polls durable registrations. See the [verification ledger](../PRD/Implementation_Plan/README.md#verification-ledger) for current evidence and the remaining production checks.

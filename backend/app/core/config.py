@@ -30,10 +30,22 @@ class Settings(BaseSettings):
     parser_timeout: Annotated[int, Field(ge=1, le=120)] = 30
     worker_lease_seconds: Annotated[int, Field(ge=120)] = 900
     worker_poll_seconds: Annotated[float, Field(gt=0)] = 2
+    worker_maintenance_seconds: Annotated[float, Field(ge=5, le=3600)] = 60
     relevance_threshold: Annotated[float, Field(ge=0, le=1)] = 0.25
     max_evidence: Annotated[int, Field(ge=1, le=10)] = 5
     provider_timeout: Annotated[float, Field(gt=0, le=120)] = 25
     max_concurrent_chats: Annotated[int, Field(ge=1, le=32)] = 4
+    conversation_retention_days: Annotated[int, Field(ge=0, le=3650)] = 0
+    notification_retention_days: Annotated[int, Field(ge=1, le=3650)] = 90
+    model_provider: Literal["lexical", "vertex"] = "lexical"
+    redis_url: SecretStr = SecretStr("")
+    redis_key_prefix: Annotated[str, Field(pattern=r"^[a-z0-9:_-]+$")] = "documind"
+    rate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 60
+    chat_rate_limit: Annotated[int, Field(ge=1)] = 20
+    upload_rate_limit: Annotated[int, Field(ge=1)] = 10
+    retry_rate_limit: Annotated[int, Field(ge=1)] = 10
+    realtime_max_connections: Annotated[int, Field(ge=1, le=500)] = 50
+    realtime_poll_seconds: Annotated[float, Field(ge=0.1, le=15)] = 5
 
     appwrite_endpoint: Annotated[str, Field(pattern=r"^(?:https://[^/@?#]+/v1/?|)$")] = ""
     appwrite_project_id: str = ""
@@ -48,6 +60,7 @@ class Settings(BaseSettings):
     firebase_credentials_file: Path | None = None
     firebase_profiles_enabled: bool = False
     firebase_collections_enabled: bool = False
+    originals_provider: Literal["sqlite", "cloud"] = "sqlite"
 
     clerk_issuer: Annotated[str, Field(pattern=r"^(?:https://[A-Za-z0-9.-]+|)$")] = ""
     clerk_jwt_key: str = ""
@@ -71,21 +84,26 @@ class Settings(BaseSettings):
             raise ValueError("Firestore profiles require a Firebase project and Clerk authentication.")
         if self.firebase_collections_enabled and not self.firebase_profiles_enabled:
             raise ValueError("Firestore workspace collections require Firestore profiles.")
+        if self.originals_provider == "cloud" and not (
+            self.firebase_collections_enabled and re.fullmatch(r"[A-Za-z0-9._-]+", self.firebase_storage_bucket)
+        ):
+            raise ValueError("Cloud originals require Firestore workspace collections and a Firebase bucket name.")
+        redis_url = self.redis_url.get_secret_value()
+        if redis_url and not redis_url.startswith(("redis://", "rediss://", "unix://")):
+            raise ValueError("RAG_REDIS_URL must use redis://, rediss://, or unix://")
         if self.mode == "appwrite":
             required = (
                 self.appwrite_endpoint,
                 self.appwrite_project_id,
                 self.appwrite_api_key.get_secret_value(),
-                self.vertex_project,
-                self.vertex_location,
-                self.vertex_model,
-                self.embedding_revision,
-                self.clamdscan,
             )
             if not all(required):
-                raise ValueError("Appwrite mode requires Appwrite, Vertex, embedding revision, and ClamAV settings")
+                raise ValueError("Appwrite mode requires Appwrite settings")
+        if self.mode == "appwrite" or self.model_provider == "vertex":
+            if not all((self.vertex_project, self.vertex_location, self.vertex_model, self.clamdscan)):
+                raise ValueError("Vertex mode requires project, location, model, and ClamAV settings")
             if not re.fullmatch(r"[0-9a-f]{40}", self.embedding_revision):
-                raise ValueError("Appwrite mode requires a pinned 40-character embedding commit SHA")
+                raise ValueError("Vertex mode requires a pinned 40-character embedding commit SHA")
         tokens = [token.get_secret_value() for token in self.local_tokens.values()]
         if len(set(tokens)) != len(tokens) or any(
             len(token) < 24 or not token.isascii() or not token.isprintable() or " " in token for token in tokens

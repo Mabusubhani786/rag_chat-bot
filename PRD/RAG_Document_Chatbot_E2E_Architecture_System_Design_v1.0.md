@@ -1478,7 +1478,7 @@ RPO and RTO remain open until business requirements and hosting constraints are 
 
 ## 17. Implementation Sequence
 
-The [E2E implementation plan](DocuMind_E2E_Implementation_Plan.md) maps these phases to the current implementation and acceptance gaps.
+The [E2E implementation plan](Implementation_Plan/README.md) maps these phases to the current implementation and acceptance gaps.
 
 ### Phase 0 — Architecture proof and decision closure
 

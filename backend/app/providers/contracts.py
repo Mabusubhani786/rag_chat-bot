@@ -1,15 +1,16 @@
 """Interfaces used by the API and ingestion worker."""
 
 from collections.abc import Sequence
-from typing import Literal, Protocol, TypeVar
+from datetime import datetime
+from typing import Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, Field
 
-from app.schemas import Actor, Conversation, Document, Job, Passage, Turn, UserProfile
+from app.schemas import Actor, Conversation, Document, Job, Notification, Passage, Turn, UserProfile
 
-Record = Document | Conversation | Job | Turn | UserProfile
-RecordT = TypeVar("RecordT", Document, Conversation, Job, Turn, UserProfile)
-Table = Literal["documents", "conversations", "messages", "ingestion_jobs", "profiles"]
+Record = Document | Conversation | Job | Turn | UserProfile | Notification
+RecordT = TypeVar("RecordT", Document, Conversation, Job, Turn, UserProfile, Notification)
+Table = Literal["documents", "conversations", "messages", "ingestion_jobs", "profiles", "notifications"]
 
 
 class FileInfo(BaseModel):
@@ -32,7 +33,16 @@ class QuoteSelection(BaseModel):
     quotes: list[Quote] = Field(max_length=5)
 
 
-class Platform(Protocol):
+class Originals(Protocol):
+    """Owner-scoped storage for original document bytes."""
+
+    def file_info(self, owner: Actor, file_id: str) -> FileInfo: ...
+    def put_file(self, owner: Actor, file_id: str, name: str, data: bytes) -> None: ...
+    def read_file(self, owner: Actor, file_id: str) -> bytes: ...
+    def remove_file(self, owner: Actor, file_id: str) -> None: ...
+
+
+class Platform(Originals, Protocol):
     """Identity, persistence, private file storage, and vector infrastructure."""
 
     def authenticate(self, token: str) -> Actor: ...
@@ -51,15 +61,24 @@ class Platform(Protocol):
     def create(self, item: Record) -> bool: ...
     def transition(self, document: Document, job: Job) -> bool: ...
     def pending(self, deadline: int) -> list[Document]: ...
-    def file_info(self, owner: Actor, file_id: str) -> FileInfo: ...
-    def put_file(self, owner: Actor, file_id: str, name: str, data: bytes) -> None: ...
-    def read_file(self, owner: Actor, file_id: str) -> bytes: ...
-    def remove_file(self, owner: Actor, file_id: str) -> None: ...
     def index(self, passages: Sequence[Passage], vectors: Sequence[list[float]]) -> None: ...
+    def verify_index(self, passages: Sequence[Passage]) -> None: ...
     def retrieve(
         self, owner: Actor, vector: list[float], model: str, attempt_ids: list[str], limit: int
     ) -> list[Passage]: ...
     def remove_passages(self, owner: Actor, document_id: str, attempt_id: str | None = None) -> None: ...
+
+
+@runtime_checkable
+class Workspace(Protocol):
+    """Capabilities supported by the current local and Firestore workspaces."""
+
+    def delete_conversation(self, owner: Actor, identifier: str) -> None: ...
+    def notifications(self, owner: Actor, limit: int, offset: int = 0) -> list[Notification]: ...
+    def unread_count(self, owner: Actor) -> int: ...
+    def mark_read(self, owner: Actor, identifier: str) -> Notification: ...
+    def mark_all_read(self, owner: Actor) -> None: ...
+    def maintain(self, conversation_cutoff: datetime | None, notification_cutoff: datetime) -> None: ...
 
 
 class Models(Protocol):
@@ -81,6 +100,8 @@ def table_for(item_type: type[Record]) -> Table:
         return "conversations"
     if item_type is Job:
         return "ingestion_jobs"
+    if item_type is Notification:
+        return "notifications"
     return "messages"
 
 

@@ -7,6 +7,7 @@ from threading import Lock
 from app.core.config import Settings
 from app.core.errors import AppError, missing
 from app.providers.contracts import Models, Platform, QuoteSelection
+from app.providers.rate_limits import RateLimits
 from app.schemas import Actor, AskQuestion, Citation, Conversation, Document, Passage, Turn
 
 NO_EVIDENCE = "I couldn't find enough evidence in your documents to answer that question."
@@ -19,6 +20,8 @@ def turn_id(owner: Actor, conversation: Conversation, request: AskQuestion) -> s
 
 def visible_turn(platform: Platform, owner: Actor, turn: Turn) -> Turn:
     """Hide previously cited content if its source is no longer available."""
+    if platform.get(Conversation, owner, turn.conversation_id) is None:
+        raise missing()
     source_ids = {citation.document_id for citation in turn.citations}
     if all(_ready(platform.get(Document, owner, doc_id)) for doc_id in source_ids):
         return turn
@@ -38,10 +41,11 @@ def _ready(document: Document | None) -> bool:
 class Chat:
     """Bound concurrency and execute the retrieval, selection, and persistence workflow."""
 
-    def __init__(self, platform: Platform, models: Models, settings: Settings) -> None:
+    def __init__(self, platform: Platform, models: Models, settings: Settings, limits: RateLimits | None = None) -> None:
         self.platform = platform
         self.models = models
         self.settings = settings
+        self.limits = limits
         self.lock = Lock()
         self.active: set[str] = set()
 
@@ -53,6 +57,7 @@ class Chat:
         scope = sorted(set(request.document_ids))
         existing = self.platform.get(Turn, actor, identifier)
         if existing:
+            check_identity()
             return self._replay(actor, existing, request.question, scope)
 
         with self.lock:
@@ -60,6 +65,8 @@ class Chat:
                 raise AppError(429, "chat_busy", "Chat is busy. Try again shortly.")
             self.active.add(actor.id)
         try:
+            if self.limits is not None:
+                self.limits.consume(actor.id, "chat")
             return self._generate(actor, conversation, request, identifier, scope, check_identity)
         finally:
             with self.lock:
@@ -102,6 +109,8 @@ class Chat:
             return visible_turn(self.platform, actor, turn)
         existing = self.platform.get(Turn, actor, identifier)
         if existing is None:
+            if self.platform.get(Conversation, actor, conversation.id) is None:
+                raise missing()
             raise AppError(409, "turn_conflict", "The turn changed. Retry with the same request ID.")
         return self._replay(actor, existing, request.question, scope)
 

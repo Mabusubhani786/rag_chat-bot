@@ -1,6 +1,6 @@
 # DocuMind
 
-The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evidence-grounded answers with citations. It keeps document status and conversation history available across restarts. The Nuxt frontend connects Clerk sign-in, chat, and history. Document uploads and lifecycle actions are available through the API while the Documents screen awaits integration. See the [E2E implementation plan](PRD/DocuMind_E2E_Implementation_Plan.md).
+The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evidence-grounded answers with citations. It keeps document status and conversation history available across restarts. The Nuxt frontend connects Clerk sign-in, chat, and history. Document uploads and lifecycle actions are available through the API while the Documents screen awaits integration. See the [E2E implementation plan](PRD/Implementation_Plan/README.md).
 
 ## Project layout
 

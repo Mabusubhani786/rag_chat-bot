@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from app.api.realtime import realtime_router
 from app.api.v1 import local_upload_router, router
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -36,7 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=config.cors_origins,
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
 
     @app.middleware("http")
@@ -51,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(AppError)
     async def service_error(request: Request, error: AppError) -> JSONResponse:
         headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else {}
+        if error.retry_after is not None:
+            headers["Retry-After"] = str(error.retry_after)
         return JSONResponse(
             status_code=error.status,
             headers=headers,
@@ -81,8 +84,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
+    if config.firebase_profiles_enabled:
+        from google.api_core.exceptions import GoogleAPIError
+
+        async def firebase_error(request: Request, error: Exception) -> JSONResponse:
+            LOGGER.error("firebase_failure request_id=%s type=%s", request.state.request_id, type(error).__name__)
+            return await service_error(request, AppError(503, "unavailable", "Firebase is temporarily unavailable."))
+
+        app.add_exception_handler(GoogleAPIError, firebase_error)
+
     if config.mode == "local":
         app.include_router(local_upload_router(config.max_upload_bytes))
+        app.include_router(realtime_router(config.realtime_max_connections))
     app.include_router(router)
     return app
 

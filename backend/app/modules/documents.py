@@ -78,6 +78,21 @@ def retry(platform: Platform, actor: Actor, document_id: str) -> Document:
     return updated
 
 
+def reindex(platform: Platform, actor: Actor, document_id: str, embedding_model: str) -> Document:
+    """Queue an owned document indexed by a previous model for reprocessing."""
+    current = get_document(platform, actor, document_id)
+    if current.status in ("queued", "processing") or (
+        current.status == "ready" and current.embedding_model == embedding_model
+    ):
+        return current
+    if current.status != "ready":
+        raise AppError(409, "document_state", "Reindexing requires a ready document. Retry failed documents first.")
+    updated = revise(current, "queued", error=None, due=int(time()), attempts=0, chunk_count=0)
+    if not apply_revision(platform, updated):
+        raise AppError(409, "document_state", "The document state changed. Refresh and try again.")
+    return updated
+
+
 def delete(platform: Platform, actor: Actor, document_id: str) -> None:
     """Block retrieval immediately and queue physical cleanup."""
     current = platform.get(Document, actor, document_id)

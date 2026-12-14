@@ -5,6 +5,7 @@ from time import time
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import Settings
 from app.main import create_app
@@ -86,6 +87,15 @@ def test_clerk_sessions_and_owner_isolation(tmp_path: Path) -> None:
             {"Authorization": f"Bearer {jwt.encode(claims, 'wrong-secret-' * 10, algorithm='HS256')}"},
         ):
             assert client.get("/api/v1/me", headers=headers).status_code == 401
+
+        expires_soon = bearer(exp=int(time()) + 2)["Authorization"].split(" ", 1)[1]
+        with client.websocket_connect("/api/v1/events", headers={"Origin": ORIGIN}) as socket:
+            socket.send_text(expires_soon)
+            assert socket.receive_json() == {"type": "workspace.resync"}
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    socket.receive_json()
+            assert closed.value.code == 1008
 
     with TestClient(create_app(settings)) as restarted:
         renewed = bearer(sid="sess_renewed")

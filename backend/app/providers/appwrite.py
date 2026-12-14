@@ -226,6 +226,13 @@ class AppwritePlatform:
         response = self.call("POST", f"{self.vectors}/documents/query", data={"queries": filters, "total": False})
         return cast(list[dict[str, Any]], response.json()["documents"])
 
+    def verify_index(self, passages: Sequence[Passage]) -> None:
+        for passage in passages:
+            response = self.call("GET", f"{self.vectors}/documents/{passage.id}")
+            metadata = response.json().get("metadata", {})
+            if metadata.get("owner_id") != passage.owner_id or metadata.get("attempt_id") != passage.attempt_id:
+                raise unavailable()
+
     def retrieve(
         self, owner: Actor, vector: list[float], model: str, attempt_ids: list[str], limit: int
     ) -> list[Passage]:

@@ -140,6 +140,24 @@ class Job(JobView):
     owner_id: ResourceId
 
 
+class NotificationView(BaseModel):
+    id: ResourceId
+    type: Literal["document_ready", "document_processing_failed", "document_deleted", "document_deletion_failed"]
+    resource_id: ResourceId
+    title: str
+    body: str
+    created_at: datetime
+    read_at: datetime | None = None
+
+
+class Notification(NotificationView):
+    owner_id: ResourceId
+
+
+class UnreadCount(BaseModel):
+    count: int
+
+
 class IdentityView(BaseModel):
     id: ResourceId
 

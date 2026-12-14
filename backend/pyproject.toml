@@ -14,7 +14,9 @@ dependencies = [
   "pypdf>=6,<7",
   "python-docx>=1.2,<2",
   "python-multipart>=0.0.22,<1",
+  "redis>=6,<9",
   "uvicorn>=0.36,<1",
+  "websockets>=15,<18",
 ]
 
 [project.optional-dependencies]

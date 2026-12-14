@@ -12,8 +12,9 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from app.core.errors import AppError, missing
 from app.core.runtime import Runtime
 from app.modules.chat import turn_id, visible_turn
-from app.modules.documents import delete, get_document, register, retry
+from app.modules.documents import delete, get_document, register, reindex, retry
 from app.modules.parsing import filename_for
+from app.providers.contracts import Workspace
 from app.schemas import (
     Actor,
     AskQuestion,
@@ -27,10 +28,12 @@ from app.schemas import (
     IdentityView,
     Job,
     JobView,
+    NotificationView,
     RegisterDocument,
     ResourceId,
     Turn,
     TurnView,
+    UnreadCount,
     UserProfile,
     new_id,
 )
@@ -51,10 +54,21 @@ LOGGER = logging.getLogger(__name__)
 
 def get_actor(runtime: RuntimeDep, credentials: Credentials) -> Actor:
     """Validate the bearer token and derive the owner from its verified identity."""
-    token = credentials.credentials if credentials else ""
+    return authenticate(runtime, credentials.credentials if credentials else "")
+
+
+def authenticate(runtime: Runtime, token: str) -> Actor:
+    """Validate the shared bearer credential format for HTTP and WebSockets."""
     if not token or not token.isascii() or len(token) > 4096 or any(ord(char) < 33 for char in token):
         raise AppError(401, "unauthorized", "A valid bearer token is required.")
     return runtime.authenticate(token)
+
+
+def workspace_for(runtime: Runtime) -> Workspace:
+    """Expose workspace features on the supported storage adapters."""
+    if not isinstance(runtime.platform, Workspace):
+        raise missing()
+    return runtime.platform
 
 
 ActorDep = Annotated[Actor, Depends(get_actor)]
@@ -94,6 +108,8 @@ def identity(actor: ActorDep, runtime: RuntimeDep) -> IdentityView:
 
 @router.post("/documents", tags=["documents"], status_code=202)
 def register_document(body: RegisterDocument, runtime: RuntimeDep, actor: ActorDep) -> DocumentView:
+    if runtime.limits is not None and runtime.platform.get(Document, actor, body.file_id) is None:
+        runtime.limits.consume(actor.id, "upload")
     return register(runtime.platform, runtime.settings, actor, body.file_id)
 
 
@@ -115,12 +131,15 @@ def local_upload_router(max_upload_bytes: int) -> APIRouter:
         data = file.file.read(runtime.settings.max_upload_bytes + 1)
         if not 0 < len(data) <= runtime.settings.max_upload_bytes:
             raise AppError(413, "file_size", "The file is empty or exceeds the upload limit.")
+        if runtime.limits is not None:
+            runtime.limits.consume(actor.id, "upload")
         file_id = new_id()
         runtime.platform.put_file(actor, file_id, name, data)
         try:
             return register(runtime.platform, runtime.settings, actor, file_id)
-        except Exception:
-            runtime.platform.remove_file(actor, file_id)
+        except AppError as error:
+            if error.status < 500:
+                runtime.platform.remove_file(actor, file_id)
             raise
 
     return upload_router
@@ -155,7 +174,7 @@ def document_content(runtime: RuntimeDep, actor: ActorDep, document_id: Resource
         raise missing()
     content = runtime.platform.read_file(actor, document_id)
     current = get_document(runtime.platform, actor, document_id)
-    if current.status != "ready":
+    if current.status != "ready" or current.revision != source.revision:
         raise missing()
     return Response(
         content=content,
@@ -169,6 +188,8 @@ def document_content(runtime: RuntimeDep, actor: ActorDep, document_id: Resource
 
 @router.post("/documents/{document_id}/retry", tags=["documents"], status_code=202)
 def retry_document(runtime: RuntimeDep, actor: ActorDep, document_id: ResourceId) -> DocumentView:
+    if runtime.limits is not None and get_document(runtime.platform, actor, document_id).status == "failed":
+        runtime.limits.consume(actor.id, "retry")
     return retry(runtime.platform, actor, document_id)
 
 
@@ -176,6 +197,14 @@ def retry_document(runtime: RuntimeDep, actor: ActorDep, document_id: ResourceId
 def delete_document(runtime: RuntimeDep, actor: ActorDep, document_id: ResourceId) -> Response:
     delete(runtime.platform, actor, document_id)
     return Response(status_code=202)
+
+
+@router.post("/documents/{document_id}/reindex", tags=["documents"], status_code=202)
+def reindex_document(runtime: RuntimeDep, actor: ActorDep, document_id: ResourceId) -> DocumentView:
+    current = get_document(runtime.platform, actor, document_id)
+    if runtime.limits is not None and current.status == "ready" and current.embedding_model != runtime.models.embedding_model:
+        runtime.limits.consume(actor.id, "retry")
+    return reindex(runtime.platform, actor, document_id, runtime.models.embedding_model)
 
 
 @router.post("/conversations", tags=["conversations"], status_code=201)
@@ -199,6 +228,33 @@ def conversations(
 @router.get("/conversations/{conversation_id}", tags=["conversations"])
 def conversation_details(conversation: ConversationDep) -> ConversationView:
     return conversation
+
+
+@router.delete("/conversations/{conversation_id}", tags=["conversations"], status_code=202)
+def delete_conversation(runtime: RuntimeDep, actor: ActorDep, conversation_id: ResourceId) -> Response:
+    workspace_for(runtime).delete_conversation(actor, conversation_id)
+    return Response(status_code=202)
+
+
+@router.get("/notifications", tags=["notifications"])
+def notifications(runtime: RuntimeDep, actor: ActorDep, limit: Limit = 25, offset: Offset = 0) -> list[NotificationView]:
+    return list(workspace_for(runtime).notifications(actor, limit, offset))
+
+
+@router.get("/notifications/unread-count", tags=["notifications"])
+def unread_notifications(runtime: RuntimeDep, actor: ActorDep) -> UnreadCount:
+    return UnreadCount(count=workspace_for(runtime).unread_count(actor))
+
+
+@router.post("/notifications/{identifier}/read", tags=["notifications"])
+def read_notification(runtime: RuntimeDep, actor: ActorDep, identifier: ResourceId) -> NotificationView:
+    return workspace_for(runtime).mark_read(actor, identifier)
+
+
+@router.post("/notifications/read-all", tags=["notifications"], status_code=204)
+def read_all_notifications(runtime: RuntimeDep, actor: ActorDep) -> Response:
+    workspace_for(runtime).mark_all_read(actor)
+    return Response(status_code=204)
 
 
 @router.get("/conversations/{conversation_id}/messages", tags=["conversations"])
@@ -243,6 +299,7 @@ def chat(
                 "code": error.code,
                 "message": error.message,
                 "request_id": request.state.request_id,
+                **({"retry_after": error.retry_after} if error.retry_after is not None else {}),
             },
         )
         return

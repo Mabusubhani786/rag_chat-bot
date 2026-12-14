@@ -7,12 +7,15 @@ import re
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
+from datetime import datetime
 from hmac import compare_digest
+from time import time
 
 from app.core.config import Settings
-from app.core.errors import AppError, missing
+from app.core.errors import AppError, missing, unavailable
+from app.modules.notifications import document_notification
 from app.providers.contracts import FileInfo, Quote, QuoteSelection, Record, RecordT, row_fields, table_for
-from app.schemas import Actor, Document, Job, Passage
+from app.schemas import Actor, Document, Job, Notification, Passage, Turn, now
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -156,7 +159,77 @@ class LocalPlatform:
 
     def create(self, item: Record) -> bool:
         with self.connect() as connection:
+            if isinstance(item, Turn):
+                connection.execute("BEGIN IMMEDIATE")
+                parent = connection.execute(
+                    "SELECT 1 FROM records WHERE kind='conversations' AND id=? AND owner_id=?",
+                    (item.conversation_id, item.owner_id),
+                ).fetchone()
+                if parent is None:
+                    raise missing()
             return self.insert(connection, item)
+
+    def delete_conversation(self, owner: Actor, identifier: str) -> None:
+        with self.connect() as connection:
+            deleted = connection.execute(
+                "DELETE FROM records WHERE kind='conversations' AND owner_id=? AND id=?", (owner.id, identifier)
+            )
+            if deleted.rowcount == 0:
+                raise missing()
+            connection.execute(
+                "DELETE FROM records WHERE kind='messages' AND owner_id=? AND scope=?", (owner.id, identifier)
+            )
+
+    def notifications(self, owner: Actor, limit: int, offset: int = 0) -> list[Notification]:
+        return self.list_records(Notification, owner, limit=limit, offset=offset)
+
+    def unread_count(self, owner: Actor) -> int:
+        with self.connect() as connection:
+            return int(connection.execute(
+                """SELECT count(*) FROM records WHERE kind='notifications' AND owner_id=?
+                   AND json_extract(payload,'$.read_at') IS NULL""",
+                (owner.id,),
+            ).fetchone()[0])
+
+    def mark_read(self, owner: Actor, identifier: str) -> Notification:
+        with self.connect() as connection:
+            row = connection.execute(
+                """UPDATE records SET payload=json_set(payload,'$.read_at',
+                   coalesce(json_extract(payload,'$.read_at'),?))
+                   WHERE kind='notifications' AND owner_id=? AND id=? RETURNING payload""",
+                (now().isoformat(), owner.id, identifier),
+            ).fetchone()
+        if row is None:
+            raise missing()
+        return Notification.model_validate_json(row[0])
+
+    def mark_all_read(self, owner: Actor) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """UPDATE records SET payload=json_set(payload,'$.read_at',?)
+                   WHERE kind='notifications' AND owner_id=? AND json_extract(payload,'$.read_at') IS NULL""",
+                (now().isoformat(), owner.id),
+            )
+
+    def maintain(self, conversation_cutoff: datetime | None, notification_cutoff: datetime) -> None:
+        if conversation_cutoff is not None:
+            with self.connect() as connection:
+                expired = connection.execute(
+                    "SELECT owner_id,id FROM records WHERE kind='conversations' AND created_at<=? LIMIT 20",
+                    (conversation_cutoff.isoformat(),),
+                ).fetchall()
+            for owner_id, identifier in expired:
+                try:
+                    self.delete_conversation(Actor(id=owner_id, token=""), identifier)
+                except AppError as error:
+                    if error.status != 404:
+                        raise
+        with self.connect() as connection:
+            connection.execute(
+                """DELETE FROM records WHERE kind='notifications' AND id IN
+                   (SELECT id FROM records WHERE kind='notifications' AND created_at<=? LIMIT 100)""",
+                (notification_cutoff.isoformat(),),
+            )
 
     def transition(self, document: Document, job: Job) -> bool:
         with self.connect() as connection:
@@ -168,7 +241,8 @@ class LocalPlatform:
                 return True
             cursor = connection.execute(
                 """UPDATE records SET status=?,due=?,revision=?,payload=?
-                   WHERE kind='documents' AND id=? AND owner_id=? AND revision=?""",
+                   WHERE kind='documents' AND id=? AND owner_id=? AND revision=?
+                   AND (? != 'ready' OR (status='processing' AND due>?))""",
                 (
                     document.status,
                     document.due,
@@ -177,12 +251,17 @@ class LocalPlatform:
                     document.id,
                     document.owner_id,
                     document.revision - 1,
+                    document.status,
+                    int(time()),
                 ),
             )
             if cursor.rowcount != 1:
                 return False
             if not self.insert(connection, job):
                 raise RuntimeError("Duplicate document revision")
+            notification = document_notification(job)
+            if notification is not None:
+                self.insert(connection, notification)
         return True
 
     def pending(self, deadline: int) -> list[Document]:
@@ -223,6 +302,17 @@ class LocalPlatform:
 
     def index(self, passages: Sequence[Passage], vectors: Sequence[list[float]]) -> None:
         with self.connect() as connection:
+            if not passages:
+                return
+            passage = passages[0]
+            connection.execute("BEGIN IMMEDIATE")
+            active = connection.execute(
+                """SELECT 1 FROM records WHERE kind='documents' AND id=? AND owner_id=?
+                   AND status='processing' AND due>? AND json_extract(payload,'$.attempt_id')=?""",
+                (passage.document_id, passage.owner_id, int(time()), passage.attempt_id),
+            ).fetchone()
+            if active is None:
+                raise unavailable()
             connection.executemany(
                 "INSERT INTO passages VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
                 [
@@ -238,6 +328,15 @@ class LocalPlatform:
                     for p, v in zip(passages, vectors, strict=True)
                 ],
             )
+
+    def verify_index(self, passages: Sequence[Passage]) -> None:
+        with self.connect() as connection:
+            found = connection.execute(
+                "SELECT id FROM passages WHERE id IN (SELECT value FROM json_each(?))",
+                (json.dumps([passage.id for passage in passages]),),
+            ).fetchall()
+        if {row[0] for row in found} != {passage.id for passage in passages}:
+            raise unavailable()
 
     def retrieve(
         self, owner: Actor, vector: list[float], model: str, attempt_ids: list[str], limit: int

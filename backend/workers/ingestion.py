@@ -2,7 +2,7 @@
 
 import argparse
 import logging
-from time import sleep
+from time import monotonic, sleep
 
 from app.core.config import Settings
 from app.core.runtime import open_runtime
@@ -17,9 +17,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger(__name__)
     with open_runtime(Settings()) as runtime:
+        next_maintenance = monotonic()
         while True:
+            maintenance_due = monotonic() >= next_maintenance
             try:
-                run_once(runtime.platform, runtime.models, runtime.settings)
+                processed = run_once(runtime.platform, runtime.models, runtime.settings, maintenance_due=maintenance_due)
+                if processed or maintenance_due:
+                    next_maintenance = monotonic() + runtime.settings.worker_maintenance_seconds
             except Exception as error:
                 if args.once:
                     raise

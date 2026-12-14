@@ -3,7 +3,9 @@
 import logging
 import subprocess
 import sys
+from datetime import timedelta
 from hashlib import sha256
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
@@ -14,8 +16,8 @@ from pydantic import TypeAdapter
 from app.core.config import Settings
 from app.core.errors import AppError, unavailable
 from app.modules.documents import apply_revision, revise
-from app.providers.contracts import Models, Platform
-from app.schemas import Actor, Document, Passage, new_id
+from app.providers.contracts import Models, Platform, Workspace
+from app.schemas import Actor, Document, Passage, new_id, now
 
 LOGGER = logging.getLogger(__name__)
 PAGES = TypeAdapter(list[tuple[int | None, str]])
@@ -39,11 +41,11 @@ def parse_document(settings: Settings, name: str, data: bytes) -> list[tuple[int
                     env={},
                 )
             except (OSError, subprocess.TimeoutExpired) as error:
-                raise unavailable() from error
+                raise AppError(503, "scanner_unavailable", "File scanning is unavailable. Processing will retry.") from error
             if result.returncode == 1:
                 raise AppError(422, "unsafe_file", "The file did not pass malware scanning.")
             if result.returncode != 0:
-                raise unavailable()
+                raise AppError(503, "scanner_unavailable", "File scanning is unavailable. Processing will retry.")
         try:
             result = subprocess.run(
                 [sys.executable, "-m", "app.modules.parsing", Path(name).suffix.lower(), str(settings.max_pages)],
@@ -90,7 +92,9 @@ def prepare_passages(
     return passages
 
 
-def run_once(platform: Platform, models: Models, settings: Settings) -> int:
+def run_once(
+    platform: Platform, models: Models, settings: Settings, *, maintenance_due: bool = True
+) -> int:
     """Claim eligible work and advance it through a durable state transition."""
     processed = 0
     for document in platform.pending(int(time())):
@@ -102,6 +106,10 @@ def run_once(platform: Platform, models: Models, settings: Settings) -> int:
             processed += 1
         except Exception as error:
             LOGGER.warning("worker_operation_failed document=%s type=%s", document.id, type(error).__name__)
+    if (processed or maintenance_due) and isinstance(platform, Workspace):
+        current = now()
+        cutoff = current - timedelta(days=settings.conversation_retention_days) if settings.conversation_retention_days else None
+        platform.maintain(cutoff, current - timedelta(days=settings.notification_retention_days))
     return processed
 
 
@@ -132,9 +140,11 @@ def _ingest(platform: Platform, models: Models, settings: Settings, document: Do
     )
     if not apply_revision(platform, claimed):
         return
+    previous_removed = document.attempt_id is None
     try:
         if document.attempt_id:
             platform.remove_passages(owner, document.id, document.attempt_id)
+            previous_removed = True
         if claimed.attempts > MAX_AUTOMATIC_ATTEMPTS:
             raise AppError(422, "worker_attempts", "Processing could not complete. Retry the document to start again.")
         raw = platform.read_file(owner, document.id)
@@ -145,23 +155,37 @@ def _ingest(platform: Platform, models: Models, settings: Settings, document: Do
         for start in range(0, len(passages), 24):
             batch = passages[start : start + 24]
             vectors = models.embed([p.text for p in batch])
+            if len(vectors) != len(batch) or any(len(vector) != 384 or not all(map(isfinite, vector)) for vector in vectors):
+                raise unavailable()
             current = platform.get(Document, owner, document.id)
             if current is None or current.revision != claimed.revision or int(time()) >= claimed.due:
                 platform.remove_passages(owner, document.id, attempt_id)
                 return
             platform.index(batch, vectors)
+        try:
+            platform.verify_index(passages)
+        except Exception as error:
+            raise AppError(503, "index_unavailable", "The search index could not be verified. Retry the document.") from error
     except Exception as error:
         try:
             platform.remove_passages(owner, document.id, attempt_id)
-        except AppError:
+        except Exception:
             LOGGER.warning("ingestion_cleanup_pending document=%s", document.id)
         transient = not isinstance(error, AppError) or error.status >= 500
         should_retry = transient and claimed.attempts < MAX_AUTOMATIC_ATTEMPTS
-        message = error.message if isinstance(error, AppError) else "Document processing failed."
+        message = error.message if isinstance(error, AppError) else "Document processing failed. Retry the document."
+        if isinstance(error, AppError) and error.code == "scanner_unavailable" and not should_retry:
+            message = "File scanning could not complete. Retry the document once the scanner is available."
         if should_retry:
-            apply_revision(platform, revise(claimed, "queued", error=message, due=int(time()) + 15 * claimed.attempts))
+            apply_revision(platform, revise(
+                claimed, "queued", error=message, due=int(time()) + 15 * claimed.attempts,
+                attempt_id=claimed.attempt_id if previous_removed else document.attempt_id,
+            ))
         else:
-            apply_revision(platform, revise(claimed, "failed", error=message, due=0))
+            apply_revision(platform, revise(
+                claimed, "failed", error=message, due=0,
+                attempt_id=claimed.attempt_id if previous_removed else document.attempt_id,
+            ))
         return
 
     ready = revise(claimed, "ready", due=0, chunk_count=len(passages), embedding_model=models.embedding_model)
