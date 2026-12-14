@@ -21,6 +21,7 @@ class Runtime:
     models: Models
     chat: Chat
     authenticate: Callable[[str], Actor]
+    sync_profile: Callable[[Actor], None] | None
 
 
 @contextmanager
@@ -53,4 +54,19 @@ def open_runtime(settings: Settings) -> Iterator[Runtime]:
             from app.providers.clerk import ClerkAuth
 
             authenticate = ClerkAuth(settings)
-        yield Runtime(settings, platform, models, Chat(platform, models, settings), authenticate)
+        sync_profile = None
+        if settings.firebase_profiles_enabled:
+            from firebase_admin import firestore
+
+            from app.providers.firebase import open_firebase
+            from app.providers.firebase_profiles import FirestoreProfiles
+
+            firebase_app = stack.enter_context(open_firebase(settings))
+            database = firestore.client(app=firebase_app)
+            stack.callback(database.close)
+            sync_profile = FirestoreProfiles(database, settings.provider_timeout).sync
+            if settings.firebase_collections_enabled and isinstance(platform, LocalPlatform):
+                from app.providers.firestore_platform import FirestorePlatform
+
+                platform = FirestorePlatform(database, platform, settings.provider_timeout)
+        yield Runtime(settings, platform, models, Chat(platform, models, settings), authenticate, sync_profile)

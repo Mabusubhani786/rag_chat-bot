@@ -24,14 +24,44 @@ The check reads metadata only. The Firebase project must have Cloud Storage prov
 
 ## Google sign-in with Clerk
 
-1. In the Clerk Dashboard, enable **Google** under **SSO connections**. For a Google-only login screen, disable the other sign-in and sign-up methods. Production requires your own Google OAuth client configured in Clerk. [Configure Google in Clerk](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/google)
+1. In the Clerk Dashboard, enable **Google** under **SSO connections** and **Email verification code** under **User & authentication → Email**. Turn off **Password** to allow new accounts to sign up with email alone. Clerk documents that turning off Password affects new users, so review existing password accounts separately. Production requires your own Google OAuth client. [Configure Google in Clerk](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/google) · [Clerk sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options)
 2. In the ignored `frontend/.env`, set `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and the server-only `NUXT_CLERK_SECRET_KEY` from the same instance. Set `NUXT_CLERK_AUTHORIZED_PARTIES` to a comma-separated list of exact frontend origins. Supply the publishable key when building Nuxt and provide the server key privately at runtime for a production deployment.
 3. In `backend/.env`, set `RAG_CLERK_ISSUER` to the same instance's Frontend API URL without a trailing slash. Set `RAG_CLERK_JWT_KEY` to the public PEM key from **API keys → Advanced**. The template accepts literal `\n` separators. Set `RAG_CORS_ORIGINS` to the exact permitted frontend origins, including ports. [Clerk token verification](https://clerk.com/docs/guides/sessions/manual-jwt-verification)
-4. Run `uv sync --directory backend --extra clerk` from the repository root and restart the API and Nuxt. Open `/login`, complete Google sign-in, and open **My account** to check the session against `GET /api/v1/me`.
+4. Run `uv sync --directory backend --extra clerk` from the repository root and restart the API and Nuxt. Open `/login`, continue with Google or use an email verification code, and open **My account** to check the session against `GET /api/v1/me`.
 
-When Clerk is configured, protected FastAPI routes accept Clerk session bearer tokens. The backend verifies the signature, issuer, expiry, and permitted frontend origin and uses the Clerk subject for all owner checks. The first verified workspace account check creates an app profile in SQLite. Future checks reuse it. FastAPI verifies tokens with the public key. Keep Clerk secrets in server-only settings and update FastAPI's public key when Clerk rotates it. The [Firestore collection schema](../PRD/Firestore_Collection_Schema.md) defines the Firebase storage model and its server-only access.
+When Clerk is configured, protected FastAPI routes accept Clerk session bearer tokens. The backend verifies the signature, issuer, expiry, and permitted frontend origin and uses the Clerk subject for all owner checks. The first verified workspace account check creates an app profile in the configured store. SQLite is the default. FastAPI verifies tokens with the public key. Keep Clerk secrets in server-only settings and update FastAPI's public key when Clerk rotates it. The [Firestore collection schema](../PRD/Firestore_Collection_Schema.md) defines the Firebase storage model and its server-only access.
 
 Nuxt redirects signed-out workspace requests to `/login` before rendering protected pages. The browser uses TanStack Vue Query to check the authenticated account with FastAPI, scoped by Clerk user and session. Profile initialization happens during that verified request. Webhooks can support future asynchronous lifecycle sync independently of sign-in. [Clerk Nuxt setup](https://clerk.com/docs/nuxt/getting-started/quickstart) · [Clerk webhook guidance](https://clerk.com/docs/guides/development/webhooks/syncing)
+
+Set `RAG_FIREBASE_PROFILES_ENABLED=true` and install both the `clerk` and `firebase` extras to persist profiles in Firestore. The configured Firebase Admin identity needs Firestore read and write access. A verified `GET /api/v1/me` creates the profile and stores the session's hashed ID, authorized origin, and token timestamps. The API continues to verify every bearer token with Clerk's public key. Existing SQLite profiles are represented in Firestore at the next verified account check.
+
+Set `RAG_FIREBASE_COLLECTIONS_ENABLED=true` alongside the profile setting to store documents, ingestion jobs, conversations, messages, and chunks in Firestore. The API and worker must load the same backend environment and run on the same machine with the same `RAG_LOCAL_DB`, since SQLite stores the original file bytes. The app creates the collections as uploads, ingestion, and chat write records. This switch applies to new Firestore activity, so keep any existing SQLite workspace database available for its older records.
+
+## Firestore schema migration
+
+From `backend/`, use the local Python environment with the Firebase extra installed.
+
+```sh
+./.venv/bin/python -m app.firestore_migrate
+./.venv/bin/python -m app.firestore_migrate --apply
+```
+
+From the repository root, use these paths instead.
+
+```sh
+backend/.venv/bin/python -m app.firestore_migrate
+backend/.venv/bin/python -m app.firestore_migrate --apply
+```
+
+The first command previews the configured project and checked-in schema. The second applies missing composite indexes and field index exemptions from [firestore.indexes.json](firestore.indexes.json). It requires Firestore index administration permissions and waits for pending operations. Rerun it to resume a migration that timed out. Firestore creates collections when records are written. Deploy [Security Rules](firestore.rules) separately. [Firestore index configuration](https://firebase.google.com/docs/reference/firestore/indexes)
+
+Session metadata includes an expiration timestamp. Automatic deletion with Firestore TTL requires billing and is outside the default index deployment. [Firestore billing](https://firebase.google.com/docs/firestore/pricing)
+
+With an authorized Firebase CLI login, you can also deploy just the indexes from `backend/`. The checked-in [Firebase config](firebase.json) already points to the index file.
+
+```sh
+npx -y firebase-tools@latest deploy --only firestore:indexes --project ragchatbot-40a0c --non-interactive
+```
 
 In a checkout, both processes read `backend/.env` regardless of their working directory. Copy [.env.example](.env.example) to get started. Set local bearer tokens in `RAG_LOCAL_TOKENS`. Relative paths in `RAG_LOCAL_DB` are resolved from `backend/`, and process environment variables take precedence over dotenv values.
 

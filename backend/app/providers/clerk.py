@@ -1,6 +1,8 @@
 """Verify Clerk session tokens for the FastAPI bearer authentication boundary."""
 
 import re
+from datetime import UTC, datetime
+from hashlib import sha256
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
@@ -8,7 +10,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.schemas import Actor
+from app.schemas import Actor, ClerkAccess
 
 
 class ClerkAuth:
@@ -42,7 +44,13 @@ class ClerkAuth:
                 and party in self.origins
                 and claims.get("sts", "active") == "active"
             ):
-                return Actor(id=subject, token="")
-        except jwt.InvalidTokenError:
+                access = ClerkAccess(
+                    session_key=sha256(session.encode()).hexdigest(),
+                    authorized_party=party,
+                    token_issued_at=datetime.fromtimestamp(int(claims["iat"]), UTC),
+                    token_expires_at=datetime.fromtimestamp(int(claims["exp"]), UTC),
+                )
+                return Actor(id=subject, token="", clerk_access=access)
+        except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError, OSError):
             pass
         raise AppError(401, "unauthorized", "Invalid or expired Clerk session.")

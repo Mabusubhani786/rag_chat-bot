@@ -67,6 +67,14 @@ def test_clerk_sessions_and_owner_isolation(tmp_path: Path) -> None:
         path = f"/api/v1/conversations/{conversation.json()['id']}"
         assert client.get(path, headers=alice).status_code == 200
         assert client.get(path, headers=bob).status_code == 404
+        turn = client.post(f"{path}/turns", json={"question": "What do my documents say?"}, headers=alice)
+        assert "event: answer.completed" in turn.text
+        history = client.get(f"{path}/messages", headers=alice).json()
+        assert len(history) == 1
+        assert history[0]["question"] == "What do my documents say?"
+        assert client.get("/api/v1/conversations", headers=alice).json() == [conversation.json()]
+        assert client.get("/api/v1/conversations", headers=bob).json() == []
+        assert client.get(f"{path}/messages", headers=bob).status_code == 404
 
         for headers in (
             bearer(azp="https://other.example"),
@@ -78,3 +86,8 @@ def test_clerk_sessions_and_owner_isolation(tmp_path: Path) -> None:
             {"Authorization": f"Bearer {jwt.encode(claims, 'wrong-secret-' * 10, algorithm='HS256')}"},
         ):
             assert client.get("/api/v1/me", headers=headers).status_code == 401
+
+    with TestClient(create_app(settings)) as restarted:
+        renewed = bearer(sid="sess_renewed")
+        assert restarted.get("/api/v1/conversations", headers=renewed).json() == [conversation.json()]
+        assert restarted.get(f"{path}/messages", headers=renewed).json() == history

@@ -8,8 +8,11 @@ const { clerk } = useRuntimeConfig().public;
 </script>
 
 <template>
-  <ClientOnly v-if="clerk.publishableKey" fallback-tag="p" fallback="Loading sign-in…">
+  <ClientOnly v-if="clerk.publishableKey">
     <ClerkAccount />
+    <template #fallback>
+      <LoadingIndicator label="Loading sign-in" class="min-h-40" />
+    </template>
   </ClientOnly>
 
   <Card v-else class="gap-4 py-4">

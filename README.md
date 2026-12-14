@@ -14,7 +14,7 @@ The FastAPI backend indexes private PDF, DOCX, and TXT documents and streams evi
 
 The production design uses Clerk for identity, Cloud Firestore for application records and vector search, and Cloud Storage for private documents. FastAPI owns application access and processing status. See the [production technology stack](PRD/RAG_Document_Chatbot_Production_Tech_Stack_v1.4.md).
 
-Clerk handles Google sign-in, and FastAPI verifies Clerk sessions. The current backend runs on SQLite in local mode. See [Clerk setup](backend/README.md#google-sign-in-with-clerk) and the [Firestore collection schema](PRD/Firestore_Collection_Schema.md). Firebase Admin can check bucket access, and Firebase-backed document processing is pending.
+Clerk handles Google sign-in, and FastAPI verifies Clerk sessions. The backend can store workspace records and vectors in Firestore while keeping original files in local SQLite. See [Clerk and Firestore setup](backend/README.md#google-sign-in-with-clerk) and the [Firestore collection schema](PRD/Firestore_Collection_Schema.md).
 
 ## Local setup
 

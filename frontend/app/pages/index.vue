@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { ArrowUp, BookOpen, Files, NotepadText, Paperclip, Search, Sparkles } from "@lucide/vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { conversationStarters } from "@/utils/conversation-starters";
 
 const route = useRoute();
-const draft = useState("chat-draft", () => "");
-const sendUnavailable = ref(false);
+const draft = useChatDraft();
+const api = useConversationApi();
+const queryClient = useQueryClient();
+const sending = ref(false);
+const error = ref("");
+const controller = new AbortController();
+let conversationId: string | undefined;
+let previous: { question: string; requestId: string } | undefined;
+onScopeDispose(() => controller.abort());
 const suggestions = [
   { label: "Summarize", description: "Extract key insights", icon: NotepadText, prompt: "Summarize the key insights in my documents." },
   { label: "Explore", description: "Find precise answers", icon: Search, prompt: "Which sections of my documents address " },
@@ -24,7 +33,8 @@ watch(
 );
 
 watch(draft, () => {
-  sendUnavailable.value = false;
+  error.value = "";
+  if (!draft.value.trim() && !sending.value) conversationId = undefined;
 });
 
 function useSuggestion(prompt: string) {
@@ -32,8 +42,38 @@ function useSuggestion(prompt: string) {
   document.getElementById("workspace-question")?.focus();
 }
 
-function submitDraft() {
-  if (draft.value.trim()) sendUnavailable.value = true;
+async function submitDraft() {
+  const question = draft.value.trim();
+  if (!question || sending.value) return;
+  if (!api.signedIn.value) {
+    error.value = "Sign in to send a message.";
+    return;
+  }
+
+  if (previous?.question !== question) previous = { question, requestId: crypto.randomUUID() };
+  const requestId = previous.requestId;
+  const scope = api.scope.value;
+  sending.value = true;
+  error.value = "";
+  try {
+    if (!conversationId) {
+      const conversation = await api.json<ConversationSummary>("/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: Array.from(question.replace(/\s+/g, " ")).slice(0, 160).join("") }),
+        signal: controller.signal,
+      });
+      conversationId = conversation.id;
+      void queryClient.invalidateQueries({ queryKey: ["conversations", ...scope] });
+    }
+    await api.send(conversationId, question, requestId, controller.signal);
+    draft.value = "";
+    await navigateTo(`/chat/${conversationId}`);
+  } catch (cause) {
+    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : "Sending failed. Try again.";
+  } finally {
+    sending.value = false;
+  }
 }
 
 useHead({ title: "Chat · Document AI" });
@@ -63,6 +103,8 @@ useHead({ title: "Chat · Document AI" });
           aria-label="Ask about your documents"
           placeholder="Ask anything about your documents..."
           rows="2"
+          maxlength="4000"
+          :disabled="sending"
           class="min-h-12 px-3 pt-2 pb-0 text-sm pointer-coarse:text-base"
         />
         <InputGroupAddon align="block-end" class="flex justify-between gap-2 px-2 pb-2">
@@ -77,16 +119,16 @@ useHead({ title: "Chat · Document AI" });
             variant="default"
             size="icon-sm"
             aria-label="Send message"
-            :disabled="!draft.trim()"
+            :disabled="!draft.trim() || sending"
             class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
-            <ArrowUp aria-hidden="true" />
+            <Spinner v-if="sending" aria-hidden="true" />
+            <ArrowUp v-else aria-hidden="true" />
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      <p v-if="sendUnavailable" role="status" class="text-sm text-muted-foreground">
-        Sending will be available once sign-in is connected. Your draft is still here.
-      </p>
+      <p v-if="sending" role="status" class="sr-only">Preparing your reply</p>
+      <p v-else-if="error" role="alert" class="text-sm text-muted-foreground">{{ error }}</p>
     </form>
 
     <div class="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">

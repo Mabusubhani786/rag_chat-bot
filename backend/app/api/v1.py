@@ -85,7 +85,9 @@ def ready(runtime: RuntimeDep) -> HealthView:
 
 @router.get("/me", tags=["identity"])
 def identity(actor: ActorDep, runtime: RuntimeDep) -> IdentityView:
-    if runtime.settings.clerk_issuer and runtime.platform.get(UserProfile, actor, actor.id) is None:
+    if runtime.sync_profile is not None:
+        runtime.sync_profile(actor)
+    elif runtime.settings.clerk_issuer and runtime.platform.get(UserProfile, actor, actor.id) is None:
         runtime.platform.create(UserProfile(id=actor.id, owner_id=actor.id))
     return IdentityView(id=actor.id)
 
@@ -219,6 +221,7 @@ def chat(
     runtime: RuntimeDep,
     actor: ActorDep,
     conversation: ConversationDep,
+    credentials: Credentials,
 ) -> Iterator[ServerSentEvent]:
     response.headers["Cache-Control"] = "no-cache, no-transform"
     response.headers["X-Accel-Buffering"] = "no"
@@ -227,7 +230,7 @@ def chat(
     yield ServerSentEvent(event="turn.status", id=f"{identifier}:2", data={"status": "retrieving"})
 
     def revalidate() -> None:
-        if runtime.platform.authenticate(actor.token).id != actor.id:
+        if credentials is None or runtime.authenticate(credentials.credentials).id != actor.id:
             raise AppError(401, "unauthorized", "The session is no longer valid.")
 
     try:

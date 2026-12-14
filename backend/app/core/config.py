@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     firebase_project_id: str = ""
     firebase_storage_bucket: str = ""
     firebase_credentials_file: Path | None = None
+    firebase_profiles_enabled: bool = False
+    firebase_collections_enabled: bool = False
 
     clerk_issuer: Annotated[str, Field(pattern=r"^(?:https://[A-Za-z0-9.-]+|)$")] = ""
     clerk_jwt_key: str = ""
@@ -65,6 +67,10 @@ class Settings(BaseSettings):
             raise ValueError("Set both RAG_CLERK_ISSUER and RAG_CLERK_JWT_KEY to enable Clerk.")
         if self.clerk_issuer and (self.mode == "appwrite" or not self.cors_origins or "*" in self.cors_origins):
             raise ValueError("Clerk requires local mode and explicit frontend origins.")
+        if self.firebase_profiles_enabled and not (self.firebase_project_id and self.clerk_issuer):
+            raise ValueError("Firestore profiles require a Firebase project and Clerk authentication.")
+        if self.firebase_collections_enabled and not self.firebase_profiles_enabled:
+            raise ValueError("Firestore workspace collections require Firestore profiles.")
         if self.mode == "appwrite":
             required = (
                 self.appwrite_endpoint,

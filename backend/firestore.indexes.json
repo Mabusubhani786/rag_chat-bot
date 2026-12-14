@@ -66,6 +66,7 @@
     { "collectionGroup": "messages", "fieldPath": "answer", "indexes": [] },
     { "collectionGroup": "messages", "fieldPath": "question", "indexes": [] },
     { "collectionGroup": "messages", "fieldPath": "citations", "indexes": [] },
-    { "collectionGroup": "chunks", "fieldPath": "text", "indexes": [] }
+    { "collectionGroup": "chunks", "fieldPath": "text", "indexes": [] },
+    { "collectionGroup": "clerk_sessions", "fieldPath": "token_expires_at", "indexes": [] }
   ]
 }

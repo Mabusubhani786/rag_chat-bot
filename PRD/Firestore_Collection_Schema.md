@@ -4,20 +4,28 @@ Clerk owns Google sign-in and issues the session token. FastAPI verifies it and 
 
 | Collection | Document ID | Fields | Relationships and lifecycle |
 |---|---|---|---|
-| `profiles` | Verified Clerk user ID | `owner_id`, `created_at`, `updated_at` | FastAPI creates one app profile on the first authenticated workspace account check. Clerk retains email, Google identity, credentials, and sessions. |
-| `documents` | Server-generated file ID | `owner_id`, `filename`, `size`, `status`, `revision`, `attempt_id`, `embedding_model`, `chunk_count`, `attempts`, `due`, `error`, `created_at`, `updated_at`, `storage_generation` | The private original uses `users/{owner_id}/documents/{document_id}`. The worker opens only the registered object generation. |
+| `profiles` | Verified Clerk user ID | `owner_id`, `identity_provider`, `created_at`, `updated_at` | FastAPI creates one app profile on the first authenticated workspace account check. Clerk retains email, Google identity, credentials, and sessions. |
+| `profiles/{owner_id}/clerk_sessions` | SHA-256 of the verified Clerk session ID | `owner_id`, `authorized_party`, `token_issued_at`, `token_expires_at`, `updated_at` | Records the latest verified token timing per session. Automatic deletion through Firestore TTL requires billing and separate configuration. [Firestore billing](https://firebase.google.com/docs/firestore/pricing) |
+| `documents` | Server-generated file ID | `owner_id`, `filename`, `size`, `status`, `revision`, `attempt_id`, `embedding_model`, `chunk_count`, `attempts`, `due`, `error`, `created_at`, `updated_at` | The API and worker identify the private original by owner and file ID. This setup uses the local SQLite original-file store. |
 | `ingestion_jobs` | Deterministic ID per document revision | `owner_id`, `document_id`, `revision`, `attempt_id`, `status`, `error`, `created_at` | The document and job update together in a Firestore transaction. |
 | `conversations` | Server-generated conversation ID | `owner_id`, `title`, `created_at` | List by owner, then creation time and document ID. |
 | `messages` | Deterministic turn ID from conversation and request ID | `owner_id`, `conversation_id`, `request_id`, `question`, `answer`, `document_ids`, `citations`, `abstained`, `created_at` | Each record is one complete turn. Each embedded citation contains `document_id`, `chunk_id`, `filename`, `page`, and `quote`. |
-| `chunks` | Deterministic ID per attempt and chunk position | `owner_id`, `document_id`, `attempt_id`, `embedding_model`, `page`, `chunk_index`, `text`, `embedding` | Filter by owner, model, and active attempts before cosine search. Use a Firestore `Vector` with 384 dimensions for BGE. Recheck source document state before citing. [Firestore vector search](https://firebase.google.com/docs/firestore/vector-search) |
+| `chunks` | Deterministic ID per attempt and chunk position | `owner_id`, `document_id`, `attempt_id`, `embedding_model`, `page`, `chunk_index`, `text`, `embedding` | Filter by owner, model, and active attempts before cosine search. Each embedding is a 384-dimensional Firestore vector. Recheck source document state before citing. [Firestore vector search](https://firebase.google.com/docs/firestore/vector-search) |
 
-Firestore represents creation and update times as UTC timestamps. `due` uses epoch seconds to match the current worker. The Firestore adapter will persist the documented fields using the existing [backend domain models](../backend/app/schemas.py). The local and legacy adapters continue to use their current storage formats.
+Firestore represents creation, update, and token times as UTC timestamps. `due` uses epoch seconds to match the current worker. The profile and session adapter writes Firestore records when `RAG_FIREBASE_PROFILES_ENABLED=true`. Set `RAG_FIREBASE_COLLECTIONS_ENABLED=true` to use Firestore for the remaining workspace records and vector queries.
 
 ## User validation and access
 
 - The browser sends a Clerk session token with its workspace account request. FastAPI validates the signature, issuer, authorized frontend origin, time claims, and session state before using the subject.
-- Profile initialization is idempotent. SQLite uses the verified subject as both the profile ID and owner. The browser supplies neither value and has no profile write endpoint.
+- Profile initialization is idempotent. Firestore uses a transaction to create the profile and advance its session metadata. A retry or an older token leaves newer session metadata intact.
+- Clerk issues the bearer token. FastAPI validates it on every protected request and persists only derived session metadata, never raw bearer or refresh tokens. Session metadata is observational and does not grant access.
 - API record reads bind the verified owner to the resource query. Foreign resource IDs yield the same result as unknown IDs. Jobs and chunks also retain their parent document ID, and messages retain their parent conversation ID.
 - Keep Clerk API keys in server-only settings and Firebase service-account files in the ignored backend secrets directory. The browser receives only the Clerk publishable key.
 
-The [Firebase config](../backend/firebase.json), [indexes](../backend/firestore.indexes.json), and [rules](../backend/firestore.rules) are ready for review in the repository. Firestore collections appear as real records are written. Deployment and the Firestore data adapter are separate from Clerk login. [Firestore data model](https://firebase.google.com/docs/firestore/data-model)
+The [Firebase config](../backend/firebase.json), [indexes](../backend/firestore.indexes.json), and [rules](../backend/firestore.rules) define the deployment baseline. Firestore collections appear as verified requests write records. [Firestore data model](https://firebase.google.com/docs/firestore/data-model)
+
+## Conversation history
+
+The History screen lists conversations through `GET /api/v1/conversations`. FastAPI derives `owner_id` from the verified Clerk user ID and uses it in the Firestore query. Reopening a conversation checks that owner before listing its turns by `owner_id` and `conversation_id`. The API lists newer records first and uses the Firestore document ID to break timestamp ties. The transcript displays turns in chronological order and loads older pages on request.
+
+New and reopened conversations use the same turn endpoint. Each successfully completed turn stores its question, answer, and citations together. A follow-up loads persisted turns for context. The browser scopes query caching by both Clerk user and session. A renewed session for the same user loads the same durable Firestore history.

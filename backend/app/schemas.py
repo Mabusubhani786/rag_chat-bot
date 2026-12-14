@@ -38,9 +38,17 @@ class AskQuestion(InputModel):
     request_id: ResourceId = Field(default_factory=new_id)
 
 
+class ClerkAccess(BaseModel):
+    session_key: str
+    authorized_party: str
+    token_issued_at: datetime
+    token_expires_at: datetime
+
+
 class Actor(BaseModel):
     id: ResourceId
     token: str = Field(exclude=True, repr=False)
+    clerk_access: ClerkAccess | None = Field(default=None, exclude=True, repr=False)
 
 
 class UserProfile(BaseModel):

@@ -17,7 +17,7 @@ import {
 import { conversationStarters } from "@/utils/conversation-starters";
 
 const route = useRoute();
-const draft = useState("chat-draft", () => "");
+const draft = useChatDraft();
 const { setOpenMobile } = useSidebar();
 
 const documentItems = [
@@ -73,7 +73,7 @@ function startConversation() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem class="hidden group-data-[collapsible=icon]:block">
-              <SidebarMenuButton as-child :is-active="route.path === '/history'" tooltip="History" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+              <SidebarMenuButton as-child :is-active="route.path === '/history' || route.path.startsWith('/chat/')" tooltip="History" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">
                 <NuxtLink to="/history" aria-label="History" @click="setOpenMobile(false)">
                   <History aria-hidden="true" />
                 </NuxtLink>
@@ -104,7 +104,7 @@ function startConversation() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton as-child :is-active="route.path === '/history'" class="text-muted-foreground pointer-coarse:min-h-11">
+                <SidebarMenuButton as-child :is-active="route.path === '/history' || route.path.startsWith('/chat/')" class="text-muted-foreground pointer-coarse:min-h-11">
                   <NuxtLink to="/history" @click="setOpenMobile(false)">History</NuxtLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>

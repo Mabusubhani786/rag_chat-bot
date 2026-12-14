@@ -13,13 +13,10 @@ from app.core.config import BACKEND_ROOT, Settings
 
 
 @contextmanager
-def open_bucket(settings: Settings) -> Iterator[Bucket]:
-    """Open the configured private bucket with a process-local Firebase app."""
-    if not settings.firebase_project_id or not settings.firebase_storage_bucket:
-        raise ValueError("Set RAG_FIREBASE_PROJECT_ID and RAG_FIREBASE_STORAGE_BUCKET.")
-    if "/" in settings.firebase_storage_bucket:
-        raise ValueError("Use the bucket name without a gs:// prefix or object path.")
-
+def open_firebase(settings: Settings) -> Iterator[firebase_admin.App]:
+    """Initialize a Firebase Admin app without requiring Cloud Storage."""
+    if not settings.firebase_project_id:
+        raise ValueError("Set RAG_FIREBASE_PROJECT_ID.")
     credential: credentials.Base = credentials.ApplicationDefault()
     if settings.firebase_credentials_file is not None:
         certificate_path = BACKEND_ROOT / settings.firebase_credentials_file
@@ -31,12 +28,21 @@ def open_bucket(settings: Settings) -> Iterator[Bucket]:
     app = firebase_admin.initialize_app(
         credential,
         {"projectId": settings.firebase_project_id, "storageBucket": settings.firebase_storage_bucket},
-        name=f"rag-storage-{uuid4().hex}",
+        name=f"rag-firebase-{uuid4().hex}",
     )
     try:
-        yield storage.bucket(app=app)
+        yield app
     finally:
         firebase_admin.delete_app(app)
+
+
+@contextmanager
+def open_bucket(settings: Settings) -> Iterator[Bucket]:
+    """Open the configured private bucket with a process-local Firebase app."""
+    if not settings.firebase_storage_bucket or "/" in settings.firebase_storage_bucket:
+        raise ValueError("Set RAG_FIREBASE_STORAGE_BUCKET to a bucket name without a gs:// prefix.")
+    with open_firebase(settings) as app:
+        yield storage.bucket(app=app)
 
 
 def main() -> int:
