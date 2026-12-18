@@ -1,11 +1,11 @@
 # qivo — Technology Stack Recommendation
 
-**Version:** 1.2  
+**Version:** 1.4  
 **Date and official-documentation review:** 18 December 2026  
 **Product baseline:** qivo PRD v1.0 (PRD.md, saved revision 0)  
 **Architecture baseline:** qivo Software Architecture & System Design v1.0 (ARCHITECTURE.md, saved revision 0)  
 **Status:** Recommended implementation stack, subject to proof-of-concept, security/privacy review, dependency lock and approved production budget.
-**Revision 1.2:** User selected Vercel for frontend hosting, Render for backend execution, Appwrite Cloud for database and Cloudinary for file storage. Removed previous cloud and dedicated release automation recommendations; retained Nuxt, document QA and core business invariants. CPU inference, email and provider-specific security/recovery remain explicit feasibility gates.
+**Revision 1.4:** User approved shadcn/ui (Vue-compatible shadcn-vue), daisyUI and Lucide icons for the UI layer. Replaces the previous component suite; retains Vue.js + Vite + TypeScript, Tailwind CSS, Vue Router, TanStack Vue Query and Vercel static hosting. Render, Appwrite Cloud, Cloudinary and all non-frontend decisions remain unchanged. CPU inference, email and provider-specific security/recovery remain feasibility gates.
 
 | Document control | Definition |
 |---|---|
@@ -47,7 +47,7 @@ qivo is a free, private document-grounded question-answering product whose answe
 
 | Responsibility | Selected provider | Boundary |
 |---|---|---|
-| Frontend hosting | **[Vercel](https://vercel.com/)** | Static generated Nuxt + TypeScript client; no domain API, document processing or model execution on Vercel. |
+| Frontend hosting | **[Vercel](https://vercel.com/)** | Static Vue.js + Vite + TypeScript SPA; no domain API, document processing or model execution on Vercel. |
 | Backend hosting and execution | **[Render](https://render.com/)** | Python/FastAPI service, background workers and private CPU inference. |
 | Database | **[Appwrite Cloud](https://appwrite.io/)** | Appwrite's managed native PostgreSQL with pgvector and FTS; main application database and separately recovered small privacy-control database. |
 | File storage | **[Cloudinary](https://cloudinary.com/)** | Restricted raw assets, exact encrypted originals, protected sanitized preview artifacts and permitted report output; no public media gallery. |
@@ -56,7 +56,7 @@ These are the only selected hosted providers. This revision changes hosting, sto
 
 ### 1.2 Cohesive implementation
 
-- Nuxt 4, Vue 3, TypeScript, Nuxt UI, Tailwind CSS, TanStack Vue Query and Nuxt routing remain the frontend. Vercel hosts static output.
+- Vue.js 3 + Vite + TypeScript, shadcn-vue, daisyUI 5, Lucide Vue, Tailwind CSS, TanStack Vue Query and Vue Router are the approved frontend. Vercel hosts static output; no Nuxt application runtime or server-side rendering is required.
 - Retain Python 3.13, FastAPI, Pydantic, Uvicorn, SQLAlchemy and psycopg, Alembic and existing modular domain boundaries. Render runs API and asynchronous execution.
 - Select **Appwrite native PostgreSQL**, not a separate database host. Appwrite's direct SQL product supports pgvector and the existing relational transactions, scoped search and RLS [S15–18]. Its TablesDB API is a different product, and VectorsDB is described as beta; native PostgreSQL minimizes architecture changes. The browser never connects directly.
 - Cloudinary holds immutable raw assets with opaque IDs; use authenticated delivery and server-side application encryption. FastAPI authorizes each bounded delivery and retrieves/decrypts internally; no reusable signed Cloudinary URLs or plaintext content delivered through public CDN links. Prove exact byte recovery, file size/format support, deny and all-copy deletion before handling real documents.
@@ -106,7 +106,7 @@ Selected providers support an initial implementation, not automatic production r
 | Trustworthy answers | BR-03–06, NFR-14, KPI-04–07; ADR-05–06 | pgvector exact scoped retrieval + full-text, canonical passages, structured local CPU candidate, verification gate. |
 | Authorization and privacy | BR-01/08/12/15/16, NFR-05/11; ADR-04/07 | server sessions, PostgreSQL owner checks/RLS, independent Appwrite CTRL journal, protected Cloudinary, no external content processor default. |
 | Durable business state | BR-07/13, NFR-07/12; ADR-01–03/11 | PostgreSQL transactions/constraints, outbox and domain job records, at-least-once SQL work claiming, conditional revision/fence. |
-| Usability | NFR-01/08/09/13; ADR-08/12 | Nuxt/Vue + accessible primitive components, responsive source UI, authorized status polling and safe preview fallback. |
+| Usability | NFR-01/08/09/13; ADR-08/12 | Vue.js + accessible primitive components, responsive source UI, authorized status polling and safe preview fallback. |
 | Scalability / free product | BG-05, NFR-02–04/06/15; ADR-01/08/10 | Render separate worker pools, durable SQL admission, Appwrite native PG, scoped relevance and CPU capacity measured; no extra cluster per module. |
 | Operations | BG-06, FR-REP/NOT/ADM/OPS, NFR-10/11/15; ADR-09/10/14 | Metadata projections, approved mail adapter pending, safe application telemetry and provider metrics. |
 
@@ -124,7 +124,7 @@ Quality targets in PRD: relevance precision ≥85% and evidence coverage ≥90%;
 | A-02,A-10 exact browser/native preview support | Some PDF/layout or OOXML content not safely renderable | Safe raster/text fallback and original download; confirm per-format fixture, supported browser matrix. |
 | A-04/A-12 staff account proof, recovery, additional-factor rollout; market-specific policy | Identity and support operations need explicit approved process | Application server-session design with established Argon2 and WebAuthn libraries; staff enrollment/recovery and independent grant/approval reviewed before production. |
 | A-06 recoverable copies and exception obligations | Vendor backup retention defaults can conflict with removal deadline | Choose bounded retention, inventory every copy, verify version purge/backup expiry, independent control journal. Privacy review and restore test mandatory. |
-| Existing team skills and account plan unknown | Native PostgreSQL, Render worker limits, Cloudinary protection and Nuxt require integration learning | Verify provider subscriptions and team ability; validate actual runtime version, email route and isolation before launch. |
+| Existing team skills and account plan unknown | Native PostgreSQL, Render worker limits, Cloudinary protection and Vue/Vite require integration learning | Verify provider subscriptions and team ability; validate actual runtime version, email route and isolation before launch. |
 
 The recommendation is possible without additional user decisions, but these gates must be formally approved before production. Do not assume organization tenancy, external knowledge, billing or additional product behavior.
 
@@ -134,9 +134,9 @@ The recommendation is possible without additional user decisions, but these gate
 
 | Category | Recommendation/status | Purpose and fit | Advantage | Limitation / control |
 |---|---|---|---|---|
-| Frontend | Nuxt 4.7.x, Vue 3.5.x, TypeScript, Node.js 24 LTS (build) — Core | Responsive private app, file routing and typed API. | Static hosting, Vue ecosystem | Exact peers and browser tests. |
-| UI/design | Nuxt UI 4 + Tailwind CSS 4 — Core | Accessible Vue-native components and tokens. | Cohesive suite | Manual WCAG evidence needed. |
-| State | TanStack Vue Query 5, Vue Composition API and Nuxt-managed router — Core | Authorized query status, local draft/navigation. | No duplicate store | Invalidate memory on owner/scope/control change. |
+| Frontend | Vue.js 3.5.x, Vite 8.x, TypeScript, Node.js 24 LTS (build) — Core | Responsive private client-rendered SPA, typed API and explicit routing. | Static hosting, straightforward separation from backend | Exact plugin peers and browser tests. |
+| UI/design | shadcn-vue + Reka UI, daisyUI 5, Tailwind CSS 4, Lucide Vue — Core | Source-owned interactive primitives; complementary status visuals; shared design tokens and consistent icons. | Vue-native customization, theme consistency, local SVG assets | Separate component ownership, controlled plugin CSS, dependency compatibility and WCAG evidence required. |
+| State | TanStack Vue Query 5, Vue Composition API and Vue Router — Core | Authorized query status, local draft/navigation. | No duplicate store | Invalidate memory on owner/scope/control change. |
 | Backend | Python 3.13, FastAPI, Pydantic v2, Uvicorn, SQLAlchemy 2.1, psycopg 3, Alembic — Core | Modular rules, transactions and long work. | Mature document/AI ecosystem | CPU jobs outside API. |
 | API | REST/HTTP + OpenAPI 3.1, typed browser client — Core | Versioned acceptance/status and content gateway. | Explicit contracts | CSRF, CORS, checked binary transfer. |
 | Database | Appwrite native PostgreSQL 17, provider-supported pgvector 0.8.x candidate, FTS; separate small Appwrite native CTRL — Core | Owner constraints, transactions, hybrid search, independent deny journal. | Preserves architecture without more providers | Paid native instances; verify extension, role, region, primary/failover and recovery. |
@@ -147,8 +147,8 @@ The recommendation is possible without additional user decisions, but these gate
 | Jobs | Appwrite PG work/lease/outbox + Render background workers — Core | Parse, answer, removal, notification and report. | No additional broker | Polling, transaction/lease/fence correctness. |
 | Search/AI | Native FTS + pgvector, BGE-small CPU, llama.cpp/Qwen3-8B GGUF CPU candidate — Gated core | Relevant evidence and validated answer. | No additional vector/model host | CPU capacity/quality gate; benchmark. |
 | Integrations | Cloudinary Python SDK, psycopg, private model HTTP, email adapter pending — Core | Protected storage and model; account notices. | Few providers | Real email required; no unapproved external service. |
-| QA | pytest/HTTPX, Vitest/Nuxt/Vue Test Utils, Playwright, axe-core, k6 — Core | Functional/security/accessibility/load/evidence tests. | Reproducible | Verify real selected services too. |
-| Hosting | Vercel static Nuxt, Render API, workers and private service — Core | User-selected hosting; no server-side Nuxt runtime. | Managed platform deployment | Plan limits, regions, CPU and provider outage. |
+| QA | pytest/HTTPX, Vitest/Vue Test Utils, Playwright, axe-core, k6 — Core | Functional/security/accessibility/load/evidence tests. | Reproducible | Verify real selected services too. |
+| Hosting | Vercel static Vue/Vite SPA, Render API, workers and private service — Core | User-selected hosting; no frontend server runtime. | Managed platform deployment | Plan limits, regions, CPU and provider outage. |
 | Monitoring | Render logs/metrics/health, Appwrite monitoring, Vercel and Cloudinary usage, safe OpenTelemetry/app projections — Core | Safe diagnosis and KPIs. | No separate monitoring host | Retention, alert and redaction verification. |
 | Security | TLS, scoped credentials, RLS/CTRL, CSRF/CSP, gateway, parser isolation and bounded recovery — Core | Confidentiality and safe data lifecycle. | Defense in depth | No assumed common private network or compliance certification. |
 
@@ -156,7 +156,7 @@ The recommendation is possible without additional user decisions, but these gate
 
 ```mermaid
 flowchart TB
- U[Owner or scoped staff browser] --> V[Vercel static Nuxt UI]
+ U[Owner or scoped staff browser] --> V[Vercel static Vue and Vite SPA]
  U -->|Authenticated HTTPS API and binary transfer| R[Render FastAPI web service]
  R --> P[(Appwrite native PG REC EVID IDX WORK PROJ)]
  R --> C[(Independent Appwrite CTRL database)]
@@ -182,10 +182,14 @@ Official documentation reviewed 18 December 2026. Previous verified release refe
 | Technology | Selected version/reference | Compatibility and license |
 |---|---|---|
 | Node.js | 24 LTS [S01] | MIT, third-party notices, support to Apr 2028; build only. |
-| Nuxt/Vue | 4.7.1 / 3.5.47 stable release references [S02,S04] | MIT; Nuxt-managed dependencies, no Nuxt 5 alpha. |
-| TypeScript | 6.0 candidate [S03,S05] | Apache-2.0; actual vue-tsc/Nuxt support test; use supported stable version if incompatible. |
-| Nuxt UI/Tailwind | 4.13.3 reference / 4.x [S06–07] | MIT, Reka via Nuxt UI; exact peers, accessibility, bundled icons/self-host fonts. |
-| Vue Query | v5 [S08–09] | MIT, Vue 3.3+ documented, Nuxt routing. |
+| Vue.js / Vite | Vue 3.5.47 and Vite 8.0 stable release references [S02,S04] | MIT; use @vitejs/plugin-vue, Node 24 LTS meeting Vite requirements and exact Vue/plugin/UI peers; test build and browser. |
+| TypeScript | 6.0 candidate [S03,S05] | Apache-2.0; actual vue-tsc/Vue and Vite plugin support test; use supported stable version if incompatible. |
+| Tailwind CSS | 4.x [S06] | MIT; one Vite integration and shared token system. |
+| shadcn-vue / Reka UI | Current stable Vite-compatible registry/CLI; 2.8.2 published release reference [S07] | MIT; source components are owned by qivo; Reka UI dependency and utility peer versions follow selected registry. Lock the CLI and component source revision together; verify generated imports. |
+| daisyUI | 5.x; 5.7.50 published release reference [S67] | MIT core; Tailwind 4 plugin, allowlisted complementary classes only. Review licensed add-ons separately; none required. |
+| Lucide Vue | v1, @lucide/vue, per current official migration and shadcn-vue guidance [S07,S68] | ISC with upstream notices as applicable; named Vue icon imports; resolve current stable version and matching component registry imports at lock. Do not install both legacy and current Vue icon packages. |
+| Vue Query | v5 [S08–09] | MIT, Vue 3.3+ documented; Vue Router integration. |
+| Vue Router | 5.7.5 stable release reference; 5.x candidate [S09] | MIT; verify Vue Router and selected Vue component registry compatibility at exact lock. Use maintained compatible Router 4.x only if the selected package constraints require it. |
 | CPython | 3.13 security-patched [S10] | PSF, security lifecycle to Oct 2029; verify Render runtime/wheels. |
 | FastAPI | 0.168.3 candidate; Pydantic v2, maintained Uvicorn [S11–12] | MIT/BSD-3-Clause as applicable; resolver and API tests. |
 | SQLAlchemy/psycopg/Alembic | 2.1.10, 3.x, 1.x [S13–14] | MIT/LGPL package notices; explicit psycopg dialect and migrations. |
@@ -194,32 +198,47 @@ Official documentation reviewed 18 December 2026. Previous verified release refe
 | Embedding | BAAI/bge-small-en-v1.5 via SentenceTransformers/PyTorch CPU [S21–22] | MIT model; 384 dims/512 token input; verify exact model/tokenizer digests. |
 | Generation | Qwen3-8B-GGUF Q4_K_M publisher candidate; compatible stable llama.cpp build [S23–25] | Apache-2.0 model, MIT runtime; CPU instruction set/RAM/structured-output and quantized quality tests. |
 | Parser | pypdf/pypdfium2, Tesseract 5, python-docx, python-pptx, openpyxl, CSV/TXT stdlib, markdown-it-py, ClamAV [S26–27,S59] | Exact native binary/package notices and format/resource limits; isolation gate. |
-| Test tools | pytest, HTTPX, Vitest, Nuxt/Vue Test Utils, Playwright, axe-core, k6 [S36–42] | Compatible stable family and license review. |
+| Test tools | pytest, HTTPX, Vitest, Vue Test Utils, Playwright, axe-core, k6 [S36–42] | Compatible stable family and license review. |
 | Hosted services | Vercel, Render, Appwrite Cloud, Cloudinary [S17–18,S20,S31–32,S47–51] | Plan/region/terms govern availability; actual project configuration and limits verified before launch. |
 
 ## 4. Frontend Technology Stack
 
-### 4.1 Nuxt + TypeScript
+### 4.1 Vue.js + Vite + TypeScript
 
-**Nuxt 4 + Vue 3** is the selected frontend for the source viewer, private document library, chat/thread history, upload/readiness, permissions-specific admin experience and asynchronous status. **TypeScript** with strict settings and Vue single-file components using the Composition API protects the API outcomes, state enums, scopes, claim markers, pagination, revision and error models. Use Nuxt's built-in file-based routing, layouts, plugins and composables; retain the Vite builder and Nitro generation supplied by the Nuxt toolchain. Set `ssr: false` in `nuxt.config.ts` and run `nuxt generate` to publish the static `.output/public` artifact. Node 24 LTS is build/test tooling only. Do not deploy a Nuxt/Nitro production server or duplicate FastAPI routes/domain logic. Confirm exact Nuxt/Vue/Nuxt UI/Vue Query peers and vue-tsc/TypeScript compatibility, supported browsers and Tailwind requirements against the approved PRD device matrix [S01–09].
+**Vue.js 3 + Vite + TypeScript** is the selected frontend for the source viewer, private document library, conversation history, upload/readiness, permissions-specific admin experience and asynchronous status. Use Vue single-file components with Composition API and strict TypeScript for API outcomes, enums, scopes, claim markers, pagination, revision and error models. Use the official Vue Vite plugin (@vitejs/plugin-vue), Vue Router, reusable layouts/components and scoped composables. Run `vue-tsc --noEmit` for type checking independently of the production `vite build`; publish the static `dist/` output on Vercel. Node 24 LTS is build/test tooling only. No server-side rendering, frontend API server, Nitro or Nuxt application framework is required; FastAPI retains all domain logic. Confirm exact Vue/Vite/plugin/shadcn-vue/Reka UI/daisyUI/Lucide/Vue Query/router peers, vue-tsc/TypeScript compatibility, browser matrix and Tailwind requirements against PRD [S01–09].
 
-- Serve static generated Nuxt from Vercel; call Render FastAPI over HTTPS at an approved same-site API custom domain. Configure exact credentialed CORS origin allowlist, API-origin Secure HttpOnly cookie and CSRF/Origin checks. No Vercel Function or CDN proxy of private binary data; no private API caching. Test deep links, cookie behavior and direct binary transfers against actual limits.
-- Nuxt file-based pages and route middleware, with separate layouts and staff navigation; route middleware improves user experience but FastAPI enforces permission on every request. Use TanStack Vue Query as the authoritative client server-state abstraction; avoid parallel private-data caches through useAsyncData/useFetch. Browser back/deep links revalidate session and authorization before showing data. Static SPA fallback/rewrite must apply only to frontend routes, never rewrite API/transfer errors or missing asset responses to HTML.
+- Serve static Vite-built Vue SPA from Vercel; call Render FastAPI over HTTPS at an approved same-site API custom domain. Configure exact credentialed CORS origin allowlist, API-origin Secure HttpOnly cookie and CSRF/Origin checks. No Vercel Function or CDN proxy of private binary data; no private API caching. Test deep links, cookie behavior and direct binary transfers against actual limits.
+- Configure explicit named and lazy-loaded routes with Vue Router, nested layouts, route metadata and navigation guards for owner/staff experience. FastAPI independently enforces permissions on every request; client guards are not security boundaries. Use TanStack Vue Query for server-state queries and mutations; avoid duplicate private caches. Browser back/deep links revalidate current session and authorization. Configure HTML5 history and Vercel SPA fallback to index.html for valid frontend navigation only; exclude API/transfer paths and asset requests from rewrites. Test refresh and direct deep links/unknown routes.
 - Generate typed client from approved FastAPI OpenAPI 3.1 using **openapi-typescript** or equivalent approved generator (recommend openapi-typescript with minimal typed fetch wrapper, [S57]); use strict schemas/examples instead of manually duplicating contracts. Exact package release/peer compatibility lock in sprint 0.
 - Use browser fetch for ordinary requests and bounded status polling; native upload progress via XMLHttpRequest only for approved binary upload flow (one transport helper, not a second state framework). Consistent error mapping, abort on navigation, action ID and expected revision, safe retry and lost-response recovery. 202 = accepted state, not finished result.
 
 ### 4.2 Design system
 
-Use **Tailwind CSS 4.x** for responsive token utilities and **Nuxt UI 4.x** (built on Reka UI) for accessible Vue-native base controls. Integrate its official Nuxt module, own qivo CSS variables and typography, color, spacing, focus, states and layout; no second component suite to avoid overlapping styles. Include custom source panels, status, scope selector, file table and conversation components using approved primitives. Configure self-hosted fonts and bundled icons; disable remote runtime asset lookups and private-content telemetry.
+Use **shadcn-vue**, the Vue implementation of shadcn/ui, as qivo's primary accessible component system; use **daisyUI 5.x** as a complementary Tailwind plugin and **Lucide Vue** as the single icon collection. Use **Tailwind CSS 4.x** for responsive layout and shared design tokens. The original React shadcn/ui package is not compatible with Vue and is not a dependency. Install generated shadcn-vue source components through its documented Vite setup; maintain their source and Reka UI behavior under qivo ownership. Use the current Lucide Vue v1 package (@lucide/vue) only with a compatible shadcn-vue registry; if a supported registry still generates lucide-vue-next imports, select one compatible icon release and normalize all imports before lock rather than shipping both packages. [S06–07,S67–68]
+
+| UI responsibility | Selected owner | Boundary and rationale |
+|---|---|---|
+| Interactive controls | shadcn-vue + Reka UI | Buttons, inputs, selects, forms, dialog/sheet, dropdowns, menus, tabs, tooltips, combobox, table and navigation primitives. Keyboard/focus behavior and semantic structure remain in Vue. |
+| Supporting visual components | daisyUI | Status badges, non-interactive loading/skeleton and progress indicators, non-interactive statistics and alert visuals only, with qivo semantic wrappers and accessible labels. No duplicate buttons, modals, dropdowns, inputs or tabs. |
+| Design tokens and responsive layouts | Tailwind CSS + qivo CSS custom properties | One authoritative set of color, typography, spacing, radius, elevation, focus and semantic state tokens. Map daisyUI semantic variables to the same values as shadcn-vue; a single theme preference, no competing theme reset. |
+| Icons | Lucide Vue | Named imports for consistent locally bundled SVGs, stroke weight and sizing. Use visible text or accessible labels for icon-only actions; hide decorative icons from assistive technologies; no remote icon loader or redundant collection. |
+| Qivo-specific UX | Project-owned Vue components | Source verification panel, scope selector, document upload/library, conversation/answer rendering, citation markers and admin views compose the approved primitives rather than introducing a separate UI kit. |
+
+**Integration and governance**
+
+- Use one Tailwind Vite plugin. Configure daisyUI to emit only approved component styles (component allowlist via documented include configuration); use a distinct prefix such as `dui-` for daisyUI classes, disable default themes and unwanted base/global styles, and map any required daisyUI variables to the qivo theme tokens. Confirm the selected plugin actually emits the required variables and classes with the restricted configuration.
+- Preserve shadcn-vue semantic CSS variables and Reka interaction behavior when customizing; do not introduce a separate Vue runtime component library, duplicated accessibility wrappers, conflicting resets or two versions of the same component. Encapsulate daisyUI presentational classes in shared Vue wrappers.
+- Self-host approved font assets and bundle only used Lucide icons. Any copied component source, package and icon asset must retain applicable license notices. No remote runtime asset lookups or private-content telemetry.
+- Maintain a component inventory and theme ownership map. Test light/dark token parity if multiple themes are enabled, contrast/focus, keyboard and screen readers, status announcements, loading/reduced-motion behavior, responsive layout, production CSS generation and bundle size before UI acceptance. No accessibility or dependency-compatibility claim until the configured stack passes testing.
 
 | Area | Implementation choice | User requirement / caution |
 |---|---|---|
 | Navigation/layout | Responsive workspace shell, CSS flex/grid, keyboard-operable sidebar/drawer, separate admin views | 320 CSS px to desktop, portrait/landscape, 200% zoom; no hidden route authorization assumption. |
 | Forms | Native accessible controls and local typed validation; server primary validation, errors associated with fields | Credential-manager/paste, generic auth errors, confirmation/re-auth. Do not add form libraries unless measurable complexity. |
-| File library | Table/list, sorting/filter/paging server-authoritative, batch progress/readiness | Explicit partial/limited acknowledgment, failed/retry/cancel, no fabricated progress. |
+| File library | shadcn-vue table/list and controls; daisyUI status badges/progress; sorting/filter/paging server-authoritative | Explicit partial/limited acknowledgment, failed/retry/cancel, no fabricated progress. |
 | Conversation | Typed status enum, safe text and claim-marker rendering as components (plain escaped text, not raw HTML) | Distinguish answer, partial, abstention, refusal, failure and restricted tombstone; no private content before final gate. |
 | Verification | Server-sanitized raster page preview for supported PDF, exact version/anchor and canonical excerpt/table representation; accessible text fallback/original download | No arbitrary original PDF/OOXML embedding or remote links; if preview unavailable, truthful anchor/fallback. pypdfium2 on worker reused for OCR/page render. No mandatory extra PDF.js browser parser. |
-| Dialogs and notices | Nuxt UI/Reka dialogs, focus, live region, accessible alert, no reliance only on color | Destructive confirmation, durable status, loading/empty/blocked/error; keyboard-only. |
+| Dialogs and notices | shadcn-vue/Reka dialogs, focus handling; daisyUI alert visuals inside semantic live-region wrappers; no reliance only on color | Destructive confirmation, durable status, loading/empty/blocked/error; keyboard-only. |
 | Reports | Accessible native tables and simple summary charts as needed; no mandatory chart package | User usage and admin aggregates with units/counts/freshness/suppression; optional export through API. |
 
 Component primitives help accessibility but do not establish conformance. Test focus trap/recovery, keyboard and screen-reader navigation, meaningful citation marker/return path, contrast, reflow, status announcements, conditional button disable with server enforcement. Recheck Tailwind browser requirements against approved support rather than silently exclude devices.
@@ -230,7 +249,7 @@ Component primitives help accessibility but do not establish conformance. Test f
 |---|---|---|
 | Server state | TanStack Vue Query v5 (@tanstack/vue-query) | Query keys include authenticated workspace context and resource ID/revision; short-lived in-memory authorized data, disable persistent/query hydration of private bodies; purge on account/session change, denial, deletion and restriction. Status refetch always current API. |
 | Local UI/draft | Vue refs/reactive state, computed values and scoped composables for dialog, filters, scope and session-local draft | Unsubmitted drafts not retained after logout; no private localStorage/indexed DB/service worker content. Keep context small. |
-| Route state | Nuxt file-based routing (Vue Router), harmless filter parameters only | No question/citation text, recovery secret or private labels in query strings; link opaque ID never permission. Sensitive verification action carefully protected, never logged. |
+| Route state | Vue Router explicit route definitions and guards, harmless filter parameters only | No question/citation text, recovery secret or private labels in query strings; link opaque ID never permission. Sensitive verification action carefully protected, never logged. |
 | Actions | Logical action ID, expected revision, exact result state from server | Prevent duplicate submission and stale mutation, never optimistic Ready/Answered/Deleted; recover accepted state via GET. |
 | Cache invalidation | On current control denial and server state mutation, route access refetch, status/result invalidation | UI cannot retract data already seen/copied, but no new stale delivery; do not render restricted cached payload. |
 
@@ -259,7 +278,7 @@ Proposed monorepo directory structure; directory names illustrative, not a new r
 
 ```text
 qivo/
-  web/                 Nuxt, Vue, TypeScript, component source and tests
+  web/                 Vue.js, Vite, TypeScript, router, components and tests
   server/
     qivo/
       api/             routing, models, session and response gateway
@@ -513,7 +532,7 @@ sequenceDiagram
 
 | Provider/service | Current implementation | Production gate |
 |---|---|---|
-| Vercel | Static Nuxt generated artifact (.output/public), custom approved frontend domain, public shell/assets only. Use ordinary Vercel dashboard deployment. | Configure frontend-only navigation fallback, private answer responses never cached/prerendered. Verify correct output directory/no runtime Nuxt Function dependency. |
+| Vercel | Static Vite-built Vue SPA (dist/), approved custom frontend domain, public shell/assets only. Ordinary Vercel dashboard deployment using Vite preset, build command and dist output. | Frontend-only index.html navigation fallback; never cache private API results or prerender them. Verify direct refresh, route and missing-asset behavior; no server function needed. |
 | Render web service | Paid Python API service, custom approved API domain, runtime environment secrets, explicit public service endpoint and health checks. | Test HTTP request/stream size, timeout, TLS, exact origins, session/CORS/CSRF and workload. Free sleep plan cannot meet production latency. |
 | Render background workers | Dedicated workload roles for parsing, answer orchestration, deletion and communication/report; fewer shared-role workers for synthetic pilot only when isolation preserved. | CPU/RAM, queue age, quotas and lease integrity; reserved purge capacity, parser isolation proof. |
 | Render private service | CPU llama.cpp inference, restricted private network reachable only by same-workspace/region authorized services, no public model endpoint. | No verified suitable GPU plan; CPU 8B quantized candidate only, benchmark quality and 25 concurrent workload before production, pin model and limit request tokens. |
@@ -528,7 +547,7 @@ Keep upload/authorized range/download on Render, not through Vercel Functions or
 
 ```mermaid
 flowchart LR
- B[Browser] --> V[Vercel Nuxt static assets]
+ B[Browser] --> V[Vercel Vue Vite static assets]
  B -->|HTTPS exact origin and credentials| A[Render API]
  A --> D[(Appwrite main PostgreSQL)]
  A --> C[(Appwrite independent CTRL)]
@@ -559,7 +578,7 @@ Use separate development/test and production projects/credentials with synthetic
 |---|---|---|
 | Python unit/domain | pytest (fixtures, parametrize), typing/lint (Ruff, mypy as enforced project settings) | State machines, quota, scope, idempotency, canonicalization, permission, errors and policy versions. Test time boundaries and recovery with injected clock. |
 | API/integration | pytest + HTTPX, isolated Appwrite native PostgreSQL/CTRL, Cloudinary and Render test accounts | REST schema, transactional locks/RLS, concurrent and fenced work claims, protected asset upload/hash/download/deletion/backups, primary-only CTRL and recovery, approved email integration. Local tests cannot prove hosted behavior. |
-| Frontend | Vitest, @nuxt/test-utils, Vue Test Utils | Vue component states, Nuxt route middleware/navigation, query invalidation, input/permissions, responsive and accessible status. Test abort, offline, restored operation and generated static deep links. |
+| Frontend | Vitest, Vue Test Utils | Vue component states, shadcn-vue/Reka semantics and interactions, daisyUI status visuals and theme token parity, Lucide icon labels, Vue Router navigation, query invalidation and input/permissions. Test abort, offline, restored operation and static deep links. |
 | E2E | Playwright | Owner/staff browser workflows, sign-in/refresh, upload/status, answer/references, history, follow-up, revoke/delete, another account denial, staff approval, accessibility and device viewport matrix. |
 | Accessibility | axe-core + manual assistive technology validation | WCAG 2.2 AA proposed target, keyboard/screen reader, focus order, accessible feedback, zoom/reflow, citation fallback. Automated violations alone insufficient. |
 | Load and resilience | k6 protocol/browser scenario as suitable, controlled worker/inference benchmark/fault tests | Record p50/p95/error classes, upload transfer vs processing, status vs terminal answer, peaks, queues and recovery. Stress tenant skew, near-limit OCR, CPU model/service failure and deletion concurrency. |
@@ -622,7 +641,8 @@ Qualitative assessment against qivo's launch workload, privacy and user-selected
 
 | Decision | Selected approach | Alternative(s) and trade-offs | Decision |
 |---|---|---|---|
-| Frontend framework | Nuxt static CSR | Vue standalone/Vite gives a lighter manually composed app; React/Vite provides equivalent static delivery but would undo the approved frontend. Nuxt SSR adds runtime/caching complexity for private workspace. | Nuxt + TypeScript; user approved. |
+| Frontend framework | Vue.js + Vite + TypeScript (static CSR) | Nuxt adds file routing, layouts and SSR/SSG conventions but is not necessary for private SPA with separate FastAPI; React/Vite is comparable static delivery but changes approved Vue ecosystem. | Standalone Vue/Vite + TypeScript; user approved. |
+| UI component system | shadcn-vue + scoped daisyUI + Lucide Vue + Tailwind 4 | shadcn-vue alone simplifies styling but omits user-requested daisyUI; daisyUI alone offers quick styling but requires more custom behavior/accessibility work; PrimeVue provides a broad Vue suite but duplicates the selected component roles and theming. | User-approved combination with explicit non-overlapping ownership; accept additional CSS/theme QA without adding runtime hosting. |
 | Hosting | Vercel frontend + Render API/workers | Vercel SSR/functions could add runtime but binary/long-job limits and redundant backend; Render static frontend could centralize hosting but changes user choice. | Retain selected two hosts, direct API transfer. |
 | Backend | FastAPI/Python | Django REST offers mature auth/admin but risks broad admin access and different conventions; NestJS shares TS with frontend but introduces Python worker boundary for AI/OCR. | Python cohesive document stack. |
 | DB product | Appwrite native PostgreSQL | TablesDB provides SDK permissions/transactions, simpler API but not direct SQL or pgvector; DocumentsDB/VectorsDB are documented beta products, separate index/lifecycle/transaction constraints. Native PG direct roles, transactions and pgvector preserve current architecture. | Native Appwrite database, not a different provider. |
@@ -637,7 +657,7 @@ Qualitative assessment against qivo's launch workload, privacy and user-selected
 
 ### 13.1 Decision rationale and change thresholds
 
-- Retain supported, cohesive Python, Nuxt and standard SQL; use Appwrite's native PostgreSQL so the existing schema, RLS and indexing do not have to be reinvented. Appwrite offers paid native PostgreSQL; confirm project access and actual feature support.
+- Retain supported, cohesive Python, Vue/Vite and standard SQL; use Appwrite's native PostgreSQL so the existing schema, RLS and indexing do not have to be reinvented. Appwrite offers paid native PostgreSQL; confirm project access and actual feature support.
 - Compare actual scoped query explain plans and labeled retrieval benchmark before ANN or any search change. No new provider without owner approval, data removal and full traceability review.
 - Compare quantized/smaller/open model candidates only within Render capacity and identical quality suite. A CPU deployment may not sustain proposed peak; no assumption of production readiness. If failed, seek explicit decision rather than hide limitations.
 - Hosted asset provider selection is user-confirmed but plan/limits/privacy are not. Require private raw originals and exact recovery/deletion; if provider fails mandatory file controls, do not publish private content or silently choose a different storage provider.
@@ -651,7 +671,7 @@ The architecture's IDs are preserved; technology selections do not create differ
 
 | PRD module | Architecture components | Selected implementation | Key workflow and acceptance |
 |---|---|---|---|
-| MOD-ACC | WEB, EDGE, IAM, ACC, QUOTA, REC, CTRL, NOT | Nuxt/Vue screens; FastAPI identity/domain services, Argon2id/WebAuthn, PostgreSQL sessions/actions/account/quotas, CTRL restrictions, approved mail adapter pending | WF-01–03, 11; verified lifecycle, no enumeration, exact revocation and quota. |
+| MOD-ACC | WEB, EDGE, IAM, ACC, QUOTA, REC, CTRL, NOT | Vue.js screens; FastAPI identity/domain services, Argon2id/WebAuthn, PostgreSQL sessions/actions/account/quotas, CTRL restrictions, approved mail adapter pending | WF-01–03, 11; verified lifecycle, no enumeration, exact revocation and quota. |
 | MOD-DOC | DOC, PROC, PRIV, OBJ, REC, EVID, IDX, WORK | Secure streaming gateway, Cloudinary protected immutable assets, PostgreSQL ownership and limit state, durable SQL work dispatch, version/duplicate/revision controls | WF-04–06, 10; files and states survive restart, safe duplicate handling and no inaccessible source. |
 | MOD-PRC | PROC, JOB, PARSE, EVID, IDX, REC, WORK, OBJ | Bounded isolated parser on Render, format adapters/Tesseract, BGE/local embeddings, canonical publication and fenced work | WF-05–06; exact source anchors, ready vs limited, cancellation, scoped index generation. |
 | MOD-RET | RET, IDX, EVID, REC, PRIV, CTRL | PostgreSQL scoped FTS + pgvector, rank fusion, immutable evidence reads and live eligibility checks | WF-07–08; approved scope only, relevance/coverage and correct abstention. |
@@ -668,7 +688,7 @@ The architecture's IDs are preserved; technology selections do not create differ
 
 | Architecture ADR | Technology realization and compatibility |
 |---|---|
-| ADR-01 Modular core + separate execution | One Python application codebase with FastAPI/API entrypoint and independently deployed permitted worker roles; Nuxt SPA static delivery, private model runtime. No domain microservices by module. |
+| ADR-01 Modular core + separate execution | One Python application codebase with FastAPI/API entrypoint and independently deployed permitted worker roles; Vue/Vite SPA static delivery, private model runtime. No domain microservices by module. |
 | ADR-02 Capability stores | PostgreSQL REC/EVID/IDX/PROJ, Cloudinary OBJ, SQL WORK/durable SQL work dispatch, scoped independent CTRL independent Appwrite CTRL, protected recovery copies. All logical boundaries maintained; no redundant separate vector DB/cache. |
 | ADR-03 Durable outbox and idempotency | DB commits work/outbox + constraints, at-least-once work claiming, conditional lease/fence and replay. |
 | ADR-04 Independent control and privacy barrier | independent Appwrite CTRL primary authority and nonrollback watermark, REC co-ordination, fail closed, all source dependencies and restore reconciliation. §6 protocol requires detailed proof. |
@@ -699,7 +719,7 @@ The architecture's IDs are preserved; technology selections do not create differ
 | NFR-10 Policies | Versioned DB policy/effective date and reviewed migrations | Policy change/effective snapshot tests, approver/audit and stable historical meaning. |
 | NFR-11 Auditability | Append-only restricted PG audit + safe telemetry | 100% sampled required events safe/complete; no body/secrets. |
 | NFR-12 Integrity | Constraints, transactions, optimistic/fenced states, outbox | Concurrent upload/delete/retry/scope/recovery invariant tests. |
-| NFR-13 Compatibility | Nuxt/Vue SPA browser matrix; safe server preview/fallback | Current approved device/browser and touch/keyboard states. |
+| NFR-13 Compatibility | Vue/Vite SPA browser matrix; safe server preview/fallback | Current approved device/browser and touch/keyboard states. |
 | NFR-14 Grounding | Scoped pgvector/FTS, controlled model, citation verifier | PRD KPI-04–07 and 100% critical case gates; benchmark actual corpus. |
 | NFR-15 Observability | OTel + provider/application metrics, safe metrics/projections | p50/p95/count/outcome/timeout/reject/quota separate, payload leak tests. |
 
@@ -747,7 +767,7 @@ These totals are rough planning ranges, not production-certified capacity. Calcu
 | Workstream | Scope and dependency | Exit condition |
 |---|---|---|
 | Proof of feasibility | Appwrite PG version/pgvector/RLS, independent CTRL restore, Cloudinary raw protection/size/deletion, Render CPU inference capacity and parser isolation, email decision, eligible region and cost | Verified provider configuration, model/format fixture proof and approved architecture updates. |
-| Foundation | Nuxt generated frontend, FastAPI module contracts, Appwrite roles/migrations, scoped identity, quota and durable control barrier | Cross-account and revocation tests, staff enrollment/recovery, exact session policy; real verification/recovery mail before account feature acceptance. |
+| Foundation | Vue/Vite frontend, FastAPI module contracts, Appwrite roles/migrations, scoped identity, quota and durable control barrier | Cross-account and revocation tests, staff enrollment/recovery, exact session policy; real verification/recovery mail before account feature acceptance. |
 | File lifecycle | Cloudinary restricted asset intake, source version, parser and OCR, canonical evidence and index generation, quota, retries and deletion | Per-format fixtures, exact originals/anchors, no unsafe content, limited coverage and deletion proof. |
 | Question and conversation | Source scope/history, reservation and work claim, CPU retrieval/model/verification, citation gateway | Quality corpus, abstention/partial and conflict, source auth; restart/in-flight deletion, quota consistency. |
 | Operations and user experience | Safe notifications/reports/approvals, accessibility, provider monitoring, recovery and admission | Load and recovery drills, current control proof, cost and quality gates. |
@@ -755,8 +775,8 @@ These totals are rough planning ranges, not production-certified capacity. Calcu
 
 ### 16.2 Engineering standards
 
-- Retain one modular backend codebase and typed command/query/domain/adapters, use independent Render service/worker roles according to measured needs. Keep application data within Appwrite, owned asset bytes within Cloudinary; no standalone secondary database/cache. Frontend no direct private provider credentials. Use Nuxt typed OpenAPI client, consistent revisions/errors/permission gating.
-- Pin Python/Node packages, runtime/model format, tokenizer, OCR language data/native binaries and cryptography library to current supported stable versions, preserve licenses and verify actual Render CPU ISA/runtime and Nuxt toolchain. Manual dependency review and application tests before updating versions; no unapproved external model endpoint. 
+- Retain one modular backend codebase and typed command/query/domain/adapters, use independent Render service/worker roles according to measured needs. Keep application data within Appwrite, owned asset bytes within Cloudinary; no standalone secondary database/cache. Frontend no direct private provider credentials. Use Vue/TypeScript typed OpenAPI client, consistent revisions/errors/permission gating.
+- Pin Python/Node packages, runtime/model format, tokenizer, OCR language data/native binaries and cryptography library to current supported stable versions, preserve licenses and verify actual Render CPU ISA/runtime and Vue/Vite toolchain. Manual dependency review and application tests before updating versions; no unapproved external model endpoint. 
 - Appwrite SQL migrations with reviewed compatible additive changes and explicit reconcile/recovery; never revert current CTRL to old authority. Use synthetic or approved licensed fixtures, distinct provider projects/keys and separate test endpoints. 
 - Use ordinary Vercel and Render service/dashboard deployment configuration, Appwrite and Cloudinary management interfaces. Verify configured environment secrets, approved service URLs, private assets, database role, provider plan, region and tested version. No custom release automation toolchain.
 - Maintain requirement traceability (FR/NFR/ADR, fixture and test acceptance), architecture change decisions, supported workload and approval evidence. Reject failing mandatory gates; no product functionality is silently dropped or added.
@@ -765,7 +785,7 @@ These totals are rough planning ranges, not production-certified capacity. Calcu
 
 - [ ] Product, security, privacy and operations approve PRD assumptions, limits, eligible markets, availability, retention and support/role policy.
 - [ ] Appwrite native PG and independent CTRL instance, region, extension and credentials validated; Cloudinary plan supports 25 MB proposed raw size plus overhead, no public payload/cache escape, all copies inventoried; Render restricted parser and private CPU model proven.
-- [ ] Vercel serves static Nuxt only; direct Render API/binary transfer tested with approved same-site custom domains, authorization cookies, preflight, CSRF, no private CDN/analytics/log payload.
+- [ ] Vercel serves static Vue/Vite SPA only; direct Render API/binary transfer tested with approved same-site custom domains, authorization cookies, preflight, CSRF, no private CDN/analytics/log payload.
 - [ ] Approved verification/recovery email route and mandatory identity lifecycle tests complete; no extra email provider assumed approved.
 - [ ] Exact runtime/package/model compatibility and license/security review completed; no unresolved critical/high issue.
 - [ ] Every Must Have requirement, 100% critical denial/reference/injection/deletion/restore cases and full held-out quality/format fixture evaluation passed.
@@ -809,7 +829,7 @@ No checkbox is marked passed by this recommendation.
 
 | Layer | Selected recommendation |
 |---|---|
-| Frontend | Nuxt 4.7.x + Vue 3.5.x + TypeScript, Nuxt UI 4 + Tailwind 4, Vue Query 5; Nuxt file-based routing; static generated output. |
+| Frontend | Vue.js 3.5.x + Vite 8.x + TypeScript, shadcn-vue + Reka UI, daisyUI 5, Tailwind CSS 4, Lucide Vue, TanStack Vue Query 5, Vue Router; client-rendered static SPA (dist/). |
 | Frontend host | **Vercel** |
 | Backend | Python 3.13 + FastAPI, Pydantic/Uvicorn, SQLAlchemy 2.1/psycopg 3/Alembic; REST/OpenAPI, modular domain core. |
 | Backend host | **Render** paid web service, background workers and restricted private inference service. |
@@ -819,7 +839,7 @@ No checkbox is marked passed by this recommendation.
 | Document intelligence | BGE-small-en-v1.5 CPU embedding, scoped native PostgreSQL hybrid retrieval, **llama.cpp + Qwen3-8B-GGUF Q4_K_M** CPU pilot candidate gated on answer quality and latency. |
 | Auth/security | Argon2id, server sessions, staff WebAuthn, RLS and latest CTRL, scoped secret and per-file controls; mandatory transactional email route unresolved. |
 | Work/status | PostgreSQL durable work/lease/outbox, Render workers, HTTP polling, persisted notifications. |
-| QA/operations | pytest/HTTPX, Vitest/Nuxt/Vue Test Utils, Playwright/axe-core/k6, evidence corpus, safe provider dashboards and application monitoring. |
+| QA/operations | pytest/HTTPX, Vitest/Vue Test Utils, Playwright/axe-core/k6, evidence corpus, safe provider dashboards and application monitoring. |
 
 **Decision:** The four user-selected providers are the current stack. Native Appwrite PostgreSQL is chosen for architecture compatibility; Cloudinary stores files only; Vercel serves frontend, Render serves API and compute. No additional hosting or release management ecosystem. CPU inference, private parser isolation, independent privacy-control recovery, raw Cloudinary asset/retention support and real email verification/recovery remain release gates; confirm exact provider plans, region, version compatibility and cost before using real customer data.
 
@@ -831,14 +851,14 @@ The following links identify relevant official vendor/maintainer documentation. 
 | Reference | Official source | Decision supported |
 |---|---|---|
 | S01 | [Node.js previous releases and lifecycle](https://nodejs.org/en/about/previous-releases), [Node.js license](https://github.com/nodejs/node/blob/main/LICENSE) | 24 LTS and lifecycle; distribution notices. |
-| S02 | [Nuxt stable releases and license](https://github.com/nuxt/nuxt/releases), [Nuxt installation](https://nuxt.com/docs/4.x/getting-started/installation), [Nuxt repository](https://github.com/nuxt/nuxt) | Nuxt 4.7.1 stable; Node compatibility and MIT project. |
+| S02 | [Vite 8 stable release](https://vite.dev/blog/announcing-vite8.html), [Vite guide](https://vite.dev/guide/), [Vite source and license](https://github.com/vitejs/vite), [official Vue plugin](https://github.com/vitejs/vite-plugin-vue) | Vite 8 stable, Node requirements, Vue plugin and MIT project. |
 | S03 | [TypeScript 6.0 release notes](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html), [TypeScript project](https://github.com/microsoft/TypeScript) | Stable line, compiler changes, Apache-2.0. |
-| S04 | [Vue stable releases](https://github.com/vuejs/core/releases), [Vue documentation](https://vuejs.org/), [Vue repository](https://github.com/vuejs/core) | Vue 3.5.47 release reference and MIT; actual Nuxt dependency compatible patch at lock. |
-| S05 | [Nuxt deployment](https://nuxt.com/docs/4.x/getting-started/deployment), [Nuxt TypeScript](https://nuxt.com/docs/4.x/guide/concepts/typescript) | Static CSR mode, generate artifact, build and typed tooling. |
+| S04 | [Vue stable releases](https://github.com/vuejs/core/releases), [Vue documentation](https://vuejs.org/), [Vue repository](https://github.com/vuejs/core) | Vue 3.5.47 release reference and MIT; lock compatible Vue/Vite/plugin peers. |
+| S05 | [Vite static deployment](https://vite.dev/guide/static-deploy.html), [Vue TypeScript guide](https://vuejs.org/guide/typescript/overview.html) | Static dist output, build and independent Vue type checking. |
 | S06 | [Tailwind CSS installation](https://tailwindcss.com/docs/installation), [Tailwind repository](https://github.com/tailwindlabs/tailwindcss) | Tailwind version family and license. |
-| S07 | [Nuxt UI installation](https://ui.nuxt.com/docs/getting-started/installation/nuxt), [Nuxt UI releases](https://ui.nuxt.com/docs/releases), [Nuxt UI repository](https://github.com/nuxt/ui), [Reka UI](https://reka-ui.com/) | Nuxt UI 4.13.3 release, module integration, accessible primitives and license review. |
+| S07 | [shadcn-vue Vite installation](https://www.shadcn-vue.com/docs/installation/vite), [manual installation](https://www.shadcn-vue.com/docs/installation/manual), [shadcn-vue releases](https://github.com/unovue/shadcn-vue/releases), [repository](https://github.com/unovue/shadcn-vue), [Reka UI](https://reka-ui.com/) | Vue-native source component registry, Vite/Tailwind integration, current Lucide import guidance, 2.8.2 release reference, accessibility and license review. |
 | S08 | [TanStack Vue Query installation](https://tanstack.com/query/latest/docs/framework/vue/installation), [Query repository](https://github.com/TanStack/query) | Vue integration and v5 requirements. |
-| S09 | [Nuxt routing](https://nuxt.com/docs/4.x/getting-started/routing), [Vue Router](https://router.vuejs.org/) | Nuxt-managed routing and middleware, exact peer/version confirm at lock. |
+| S09 | [Vue Router installation](https://router.vuejs.org/installation.html), [Vue Router releases](https://github.com/vuejs/router/releases), [navigation guards](https://router.vuejs.org/guide/advanced/navigation-guards.html) | Router 5.7.5 stable reference, routing/guards; exact peer and security tests at lock. |
 | S10 | [Python version lifecycle](https://devguide.python.org/versions/), [Python license](https://docs.python.org/3/license.html) | CPython 3.13 security phase/end of life. |
 | S11 | [FastAPI release notes](https://fastapi.tiangolo.com/release-notes/), [FastAPI project](https://github.com/fastapi/fastapi) | Release 0.168.3, dependency/documentation baseline. |
 | S12 | [Pydantic](https://docs.pydantic.dev/latest/), [Uvicorn](https://www.uvicorn.org/), [Pydantic repository](https://github.com/pydantic/pydantic), [Uvicorn repository](https://github.com/encode/uvicorn) | Validation and server, dependencies/licenses. |
@@ -867,14 +887,14 @@ The following links identify relevant official vendor/maintainer documentation. 
 | S36 | [pytest](https://docs.pytest.org/en/stable/), [project](https://github.com/pytest-dev/pytest) | Python QA. |
 | S37 | [HTTPX](https://www.python-httpx.org/) | API client and tests. |
 | S38 | [Vitest](https://vitest.dev/guide/) | Frontend test framework and compatibility. |
-| S39 | [Nuxt testing](https://nuxt.com/docs/4.x/getting-started/testing), [Vue Test Utils](https://test-utils.vuejs.org/) | Nuxt and Vue component/runtime tests, integration with Vitest. |
+| S39 | [Vue Test Utils](https://test-utils.vuejs.org/), [Vitest guide](https://vitest.dev/guide/) | Standalone Vue component and router behavior tests using Vitest. |
 | S40 | [Playwright](https://playwright.dev/docs/intro) | Browser E2E tests and device matrix. |
 | S41 | [axe-core](https://github.com/dequelabs/axe-core), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) | Accessibility testing and target standard. |
 | S42 | [Grafana k6](https://grafana.com/docs/k6/latest/), [k6 repository/license](https://github.com/grafana/k6) | Load harness; review license for distribution. |
 | S47 | [Render background workers](https://render.com/docs/background-workers), [Render web services](https://render.com/docs/web-services) | Role-specific CPU execution. |
 | S48 | [Render private services](https://render.com/docs/private-services), [Render Sandboxes](https://render.com/docs/sandboxes) | Private inference, sandbox public beta limitations; no assumed per-job isolation. |
 | S49 | [Render health checks](https://render.com/docs/health-checks), [Appwrite native PG docs](https://appwrite.io/docs/products/databases/postgresql) | Service and database health/recovery verification. |
-| S50 | [Vercel Nuxt support](https://vercel.com/docs/frameworks/full-stack/nuxt), [Nuxt static deployment](https://nuxt.com/docs/4.x/getting-started/deployment) | Static generated Nuxt; choose explicit static output. |
+| S50 | [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite), [Vite static deployment](https://vite.dev/guide/static-deploy.html) | Static dist deployment; SPA deep-link navigation rewrite. |
 | S51 | [Vercel routing rewrites](https://vercel.com/docs/routing/rewrites), [Render environment variables](https://render.com/docs/configure-environment-variables) | Frontend-only routing fallback and server secret configuration. |
 | S52 | [OpenTelemetry documentation](https://opentelemetry.io/docs/), [Collector](https://opentelemetry.io/docs/collector/), [project](https://github.com/open-telemetry/opentelemetry-collector) | Telemetry SDK, processor, collector and license. |
 | S53 | [Render metrics](https://render.com/docs/service-metrics), [Appwrite managed PG monitoring](https://appwrite.io/docs/products/databases/postgresql) | Safe provider monitoring. |
@@ -886,24 +906,26 @@ The following links identify relevant official vendor/maintainer documentation. 
 | S64 | [Appwrite pricing](https://appwrite.io/pricing), [database product pricing/description](https://appwrite.io/docs/products/databases) | Native database paid/starting price; actual two instance/backup/HA cost. |
 | S65 | [Cloudinary pricing](https://cloudinary.com/pricing) | Plan/credits and monthly pricing; exact raw size and backup support to verify. |
 | S66 | [Cloudinary upload parameters](https://cloudinary.com/documentation/upload_parameters), [Appwrite native PG backups](https://appwrite.io/docs/products/databases/postgresql/backups) | Storage/retention capacity and cost variables. |
+| S67 | [daisyUI configuration](https://daisyui.com/docs/config/), [Tailwind 4 upgrade guide](https://daisyui.com/docs/upgrade/), [daisyUI releases](https://github.com/saadeghi/daisyui/releases), [core MIT license](https://github.com/saadeghi/daisyui/blob/master/packages/daisyui/LICENSE) | daisyUI 5 with Tailwind 4; component allowlist, prefix, theme controls and 5.7.50 release reference. |
+| S68 | [Lucide for Vue](https://lucide.dev/guide/vue), [Lucide v1 migration](https://lucide.dev/guide/version-1), [Lucide license](https://lucide.dev/license) | Official Vue icon package and v1 package rename, import compatibility, distribution notices. |
 
 ### 18.3 Acceptance of exact versions
 
-Record supported exact package/model versions, digests, declared dependencies, licenses, provider settings and compatibility test evidence. Review bundled OCR/pdfium native libraries, psycopg LGPL obligations, ClamAV GPL terms, model/quantized artifact license, cryptography and Cloudinary SDK terms. Verify runtime, Appwrite PG extension, raw asset restrictions and Render CPU performance; no production claim from documentation alone. PRD governs product, architecture governs boundaries, this document records requested technology choices. Approve architecture/provider changes before launch; source PRD and Architecture remain unchanged.
+Record supported exact package/model versions, digests, declared dependencies, licenses, provider settings and compatibility test evidence. Review generated shadcn-vue source/registry license notices, Reka UI dependencies, daisyUI MIT core and Lucide icon notices; test the exact UI registry and icon imports, Tailwind/daisyUI scoping and theme/component behavior. Review bundled OCR/pdfium native libraries, psycopg LGPL obligations, ClamAV GPL terms, model/quantized artifact license, cryptography and Cloudinary SDK terms. Verify runtime, Appwrite PG extension, raw asset restrictions and Render CPU performance; no production claim from documentation alone. PRD governs product, architecture governs boundaries, this document records requested technology choices. Approve architecture/provider changes before launch; source PRD and Architecture remain unchanged.
 
 ---
 
-End of qivo Technology Stack Recommendation v1.2.
+End of qivo Technology Stack Recommendation v1.4.
 
 [S01]: https://nodejs.org/en/about/previous-releases
-[S02]: https://github.com/nuxt/nuxt/releases
+[S02]: https://vite.dev/blog/announcing-vite8.html
 [S03]: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html
 [S04]: https://github.com/vuejs/core/releases
-[S05]: https://nuxt.com/docs/4.x/getting-started/deployment
+[S05]: https://vite.dev/guide/static-deploy.html
 [S06]: https://tailwindcss.com/docs/installation
-[S07]: https://ui.nuxt.com/docs/getting-started/installation/nuxt
+[S07]: https://www.shadcn-vue.com/docs/installation/vite
 [S08]: https://tanstack.com/query/latest/docs/framework/vue/installation
-[S09]: https://nuxt.com/docs/4.x/getting-started/routing
+[S09]: https://router.vuejs.org/installation.html
 [S10]: https://devguide.python.org/versions/
 [S11]: https://fastapi.tiangolo.com/release-notes/
 [S12]: https://docs.pydantic.dev/latest/
@@ -932,14 +954,14 @@ End of qivo Technology Stack Recommendation v1.2.
 [S36]: https://docs.pytest.org/en/stable/
 [S37]: https://www.python-httpx.org/
 [S38]: https://vitest.dev/guide/
-[S39]: https://nuxt.com/docs/4.x/getting-started/testing
+[S39]: https://test-utils.vuejs.org/
 [S40]: https://playwright.dev/docs/intro
 [S41]: https://github.com/dequelabs/axe-core
 [S42]: https://grafana.com/docs/k6/latest/
 [S47]: https://render.com/docs/background-workers
 [S48]: https://render.com/docs/private-services
 [S49]: https://render.com/docs/health-checks
-[S50]: https://vercel.com/docs/frameworks/full-stack/nuxt
+[S50]: https://vercel.com/docs/frameworks/frontend/vite
 [S51]: https://vercel.com/docs/routing/rewrites
 [S52]: https://opentelemetry.io/docs/
 [S53]: https://render.com/docs/service-metrics
@@ -951,3 +973,5 @@ End of qivo Technology Stack Recommendation v1.2.
 [S64]: https://appwrite.io/pricing
 [S65]: https://cloudinary.com/pricing
 [S66]: https://cloudinary.com/documentation/upload_parameters
+[S67]: https://daisyui.com/docs/config/
+[S68]: https://lucide.dev/guide/vue
