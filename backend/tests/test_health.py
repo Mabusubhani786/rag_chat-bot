@@ -1,10 +1,12 @@
 import asyncio
+import json
 import logging
 
 import httpx
 import pytest
 
 from app import main
+from app.export_openapi import OUTPUT
 from app.main import app
 
 
@@ -16,6 +18,10 @@ def test_liveness() -> None:
     response = asyncio.run(request())
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_swagger_export_matches_registered_routes() -> None:
+    assert json.loads(OUTPUT.read_text(encoding="utf-8")) == app.openapi()
 
 
 @pytest.mark.parametrize(("status", "level"), [("ok", logging.INFO), ("connection failed", logging.WARNING)])

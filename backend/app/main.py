@@ -3,8 +3,10 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
@@ -22,10 +24,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="qivo API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Qivo API", version="0.1.0", lifespan=lifespan)
 
 
-@app.get("/api/v1/health/live", tags=["health"])
-async def liveness() -> dict[str, str]:
+class LivenessResponse(BaseModel):
+    status: Literal["ok"]
+
+
+@app.get("/api/v1/health/live", tags=["health"], operation_id="getLiveness")
+async def liveness() -> LivenessResponse:
     """Report whether the API process is serving requests."""
-    return {"status": "ok"}
+    return LivenessResponse(status="ok")

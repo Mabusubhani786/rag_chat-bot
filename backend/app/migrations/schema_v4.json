@@ -1,0 +1,412 @@
+{
+  "version": 4,
+  "application": [
+    {
+      "id": "account",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "account_name", "type": "varchar", "required": true, "size": 120},
+        {"key": "email", "type": "varchar", "required": true, "size": 254},
+        {"key": "first_name", "type": "varchar", "required": false, "size": 100},
+        {"key": "last_name", "type": "varchar", "required": false, "size": 100},
+        {"key": "email_verified_at", "type": "datetime", "required": false},
+        {"key": "consent_version", "type": "varchar", "required": false, "size": 80},
+        {"key": "consented_at", "type": "datetime", "required": false},
+        {"key": "status", "type": "enum", "required": true, "elements": ["pending_verification", "active", "suspended", "deletion_requested"]},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_email", "type": "unique", "columns": ["email"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "account_jwt_auth",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "account_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "appwrite_session_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "jwt_issued_at", "type": "datetime", "required": true},
+        {"key": "jwt_expires_at", "type": "datetime", "required": true},
+        {"key": "last_activity_at", "type": "datetime", "required": false},
+        {"key": "reauthenticated_at", "type": "datetime", "required": false},
+        {"key": "revoked_at", "type": "datetime", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_appwrite_session_id", "type": "unique", "columns": ["appwrite_session_id"]},
+        {"key": "i_account_id", "type": "key", "columns": ["account_id"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "quota_bucket",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "bucket_key", "type": "varchar", "required": true, "size": 24},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "uploads_accepted", "type": "integer", "required": false},
+        {"key": "answers_reserved", "type": "integer", "required": false},
+        {"key": "answers_delivered", "type": "integer", "required": false},
+        {"key": "retained_bytes", "type": "bigint", "required": false},
+        {"key": "reserved_bytes", "type": "bigint", "required": false},
+        {"key": "retained_versions", "type": "integer", "required": false},
+        {"key": "reserved_versions", "type": "integer", "required": false},
+        {"key": "conversation_count", "type": "integer", "required": false},
+        {"key": "active_processing", "type": "integer", "required": false},
+        {"key": "active_answers", "type": "integer", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_owner_bucket", "type": "unique", "columns": ["owner_id", "bucket_key"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "work_item",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": false, "size": 36},
+        {"key": "kind", "type": "varchar", "required": true, "size": 40},
+        {"key": "target_id", "type": "varchar", "required": false, "size": 36},
+        {"key": "operation_key", "type": "varchar", "required": true, "size": 64},
+        {"key": "input_digest", "type": "varchar", "required": false, "size": 64},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "due_at", "type": "datetime", "required": false},
+        {"key": "expires_at", "type": "datetime", "required": false},
+        {"key": "lease_until", "type": "datetime", "required": false},
+        {"key": "fence", "type": "bigint", "required": true},
+        {"key": "attempt_no", "type": "integer", "required": true},
+        {"key": "result_ref", "type": "varchar", "required": false, "size": 36},
+        {"key": "reason_code", "type": "varchar", "required": false, "size": 64},
+        {"key": "work_info", "type": "mediumtext", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_operation", "type": "unique", "columns": ["operation_key"]},
+        {"key": "i_due", "type": "key", "columns": ["kind", "state", "due_at"]},
+        {"key": "i_lease", "type": "key", "columns": ["kind", "state", "lease_until"]},
+        {"key": "i_expiry", "type": "key", "columns": ["kind", "state", "expires_at"]},
+        {"key": "i_target", "type": "key", "columns": ["owner_id", "kind", "target_id"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "document",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "title", "type": "varchar", "required": true, "size": 120},
+        {"key": "current_version_id", "type": "varchar", "required": false, "size": 36},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "i_owner_state", "type": "key", "columns": ["owner_id", "state", "updated_time"]},
+        {"key": "ft_title", "type": "fulltext", "columns": ["title"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "document_version",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "document_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "sequence", "type": "integer", "required": true},
+        {"key": "original_name", "type": "varchar", "required": true, "size": 255},
+        {"key": "format", "type": "varchar", "required": true, "size": 16},
+        {"key": "bytes", "type": "bigint", "required": true},
+        {"key": "digest", "type": "varchar", "required": true, "size": 64},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "eligible_generation", "type": "integer", "required": false},
+        {"key": "ready_at", "type": "datetime", "required": false},
+        {"key": "acknowledged_generation", "type": "integer", "required": false},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "version_info", "type": "mediumtext", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_version", "type": "unique", "columns": ["owner_id", "document_id", "sequence"]},
+        {"key": "i_duplicate", "type": "key", "columns": ["owner_id", "digest"]},
+        {"key": "i_library", "type": "key", "columns": ["owner_id", "format", "state"]},
+        {"key": "ft_original_name", "type": "fulltext", "columns": ["original_name"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "evidence_passage",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "version_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "generation", "type": "integer", "required": true},
+        {"key": "ordinal", "type": "integer", "required": true},
+        {"key": "text", "type": "text", "required": true},
+        {"key": "anchor_kind", "type": "varchar", "required": true, "size": 24},
+        {"key": "anchor", "type": "text", "required": true},
+        {"key": "source_info", "type": "text", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_position", "type": "unique", "columns": ["owner_id", "version_id", "generation", "ordinal"]},
+        {"key": "ft_body", "type": "fulltext", "columns": ["text"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "conversation",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "title", "type": "varchar", "required": true, "size": 120},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "last_activity_at", "type": "datetime", "required": true},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "default_scope", "type": "text", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "i_history", "type": "key", "columns": ["owner_id", "state", "last_activity_at"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "question_turn",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "conversation_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "sequence", "type": "integer", "required": true},
+        {"key": "question", "type": "text", "required": true},
+        {"key": "accepted_at", "type": "datetime", "required": true},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_turn", "type": "unique", "columns": ["owner_id", "conversation_id", "sequence"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "question_attempt",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "turn_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "attempt_no", "type": "integer", "required": true},
+        {"key": "operation_key", "type": "varchar", "required": true, "size": 64},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "outcome", "type": "varchar", "required": false, "size": 32},
+        {"key": "visibility", "type": "varchar", "required": true, "size": 32},
+        {"key": "quota_bucket_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "policy_version_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "quota_state", "type": "varchar", "required": true, "size": 32},
+        {"key": "deadline_at", "type": "datetime", "required": true},
+        {"key": "finished_at", "type": "datetime", "required": false},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "scope_snapshot", "type": "mediumtext", "required": false},
+        {"key": "answer_text", "type": "mediumtext", "required": false},
+        {"key": "citation_info", "type": "mediumtext", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_attempt", "type": "unique", "columns": ["owner_id", "turn_id", "attempt_no"]},
+        {"key": "u_operation", "type": "unique", "columns": ["operation_key"]},
+        {"key": "i_deadline", "type": "key", "columns": ["state", "deadline_at"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "answer_source",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "attempt_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "version_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "generation", "type": "integer", "required": true},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_dependency", "type": "unique", "columns": ["owner_id", "attempt_id", "version_id"]},
+        {"key": "i_reverse", "type": "key", "columns": ["owner_id", "version_id", "attempt_id"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "notification",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "owner_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "event_key", "type": "varchar", "required": true, "size": 64},
+        {"key": "category", "type": "varchar", "required": true, "size": 40},
+        {"key": "safe_target_id", "type": "varchar", "required": false, "size": 36},
+        {"key": "read_at", "type": "datetime", "required": false},
+        {"key": "dismissed_at", "type": "datetime", "required": false},
+        {"key": "expires_at", "type": "datetime", "required": true},
+        {"key": "template_info", "type": "text", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_event", "type": "unique", "columns": ["owner_id", "event_key"]},
+        {"key": "i_inbox", "type": "key", "columns": ["owner_id", "created_date"]},
+        {"key": "i_expiry", "type": "key", "columns": ["expires_at"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "notification_signal",
+      "permissions": [],
+      "row_security": true,
+      "columns": [
+        {"key": "revision", "type": "bigint", "required": true},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "governance_record",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "kind", "type": "varchar", "required": true, "size": 32},
+        {"key": "subject_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "state", "type": "varchar", "required": true, "size": 32},
+        {"key": "requested_by", "type": "varchar", "required": false, "size": 36},
+        {"key": "approved_by", "type": "varchar", "required": false, "size": 36},
+        {"key": "effective_at", "type": "datetime", "required": false},
+        {"key": "expires_at", "type": "datetime", "required": false},
+        {"key": "rev", "type": "integer", "required": true},
+        {"key": "record_info", "type": "text", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "i_subject", "type": "key", "columns": ["kind", "subject_id", "state"]},
+        {"key": "i_effective", "type": "key", "columns": ["kind", "state", "effective_at"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    },
+    {
+      "id": "audit_event",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "kind", "type": "varchar", "required": true, "size": 64},
+        {"key": "actor_ref", "type": "varchar", "required": false, "size": 36},
+        {"key": "target_ref", "type": "varchar", "required": false, "size": 36},
+        {"key": "outcome", "type": "varchar", "required": true, "size": 32},
+        {"key": "approval_id", "type": "varchar", "required": false, "size": 36},
+        {"key": "occurred_at", "type": "datetime", "required": true},
+        {"key": "expires_at", "type": "datetime", "required": true},
+        {"key": "audit_info", "type": "text", "required": false},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "i_event", "type": "key", "columns": ["kind", "occurred_at"]},
+        {"key": "i_actor", "type": "key", "columns": ["actor_ref", "occurred_at"]},
+        {"key": "i_expiry", "type": "key", "columns": ["expires_at"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    }
+  ],
+  "control": [
+    {
+      "id": "control_record",
+      "permissions": [],
+      "row_security": false,
+      "columns": [
+        {"key": "kind", "type": "varchar", "required": true, "size": 24},
+        {"key": "target_key", "type": "varchar", "required": true, "size": 128},
+        {"key": "sequence", "type": "bigint", "required": true},
+        {"key": "epoch", "type": "bigint", "required": true},
+        {"key": "restriction", "type": "varchar", "required": true, "size": 32},
+        {"key": "effective_at", "type": "datetime", "required": true},
+        {"key": "decision_ref", "type": "varchar", "required": false, "size": 36},
+        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
+        {"key": "created_date", "type": "datetime", "required": true},
+        {"key": "updated_time", "type": "datetime", "required": true},
+        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
+        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
+      ],
+      "indexes": [
+        {"key": "i_replay", "type": "key", "columns": ["kind", "sequence"]},
+        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
+      ]
+    }
+  ]
+}

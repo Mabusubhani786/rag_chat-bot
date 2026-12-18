@@ -1,0 +1,35 @@
+{
+  "version": 3,
+  "application": [
+    {
+      "id": "account",
+      "row_security": false,
+      "columns": [
+        {"key": "account_name", "type": "varchar", "required": true, "size": 120},
+        {"key": "email", "type": "varchar", "required": true, "size": 254},
+        {"key": "first_name", "type": "varchar", "required": false, "size": 100},
+        {"key": "last_name", "type": "varchar", "required": false, "size": 100},
+        {"key": "email_verified_at", "type": "datetime", "required": false},
+        {"key": "status", "type": "enum", "required": true, "elements": ["pending_verification", "active", "suspended", "deletion_requested"]}
+      ],
+      "indexes": [
+        {"key": "u_email", "type": "unique", "columns": ["email"]}
+      ]
+    },
+    {
+      "id": "account_jwt_auth",
+      "row_security": false,
+      "columns": [
+        {"key": "account_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "appwrite_session_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "jwt_issued_at", "type": "datetime", "required": true},
+        {"key": "jwt_expires_at", "type": "datetime", "required": true},
+        {"key": "revoked_at", "type": "datetime", "required": false}
+      ],
+      "indexes": [
+        {"key": "u_appwrite_session_id", "type": "unique", "columns": ["appwrite_session_id"]},
+        {"key": "i_account_id", "type": "key", "columns": ["account_id"]}
+      ]
+    }
+  ]
+}

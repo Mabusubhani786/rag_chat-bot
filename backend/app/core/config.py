@@ -3,8 +3,11 @@
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, SecretStr
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AppwriteEndpoint = Annotated[str, Field(pattern=r"^(?:https://[a-z0-9-]+\.cloud\.appwrite\.io/v1)?$")]
+AppwriteDatabaseId = Annotated[str, Field(pattern=r"^(?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,35})?$")]
 
 
 class Settings(BaseSettings):
@@ -17,8 +20,14 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    appwrite_endpoint: Annotated[str, Field(pattern=r"^(?:https://[a-z0-9-]+\.cloud\.appwrite\.io/v1)?$")] = ""
+    appwrite_endpoint: AppwriteEndpoint = ""
     appwrite_project_id: str = ""
     appwrite_api_key: SecretStr = SecretStr("")
-    appwrite_database_id: Annotated[str, Field(pattern=r"^(?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,35})?$")] = ""
+    appwrite_database_id: AppwriteDatabaseId = ""
     cloudinary_url: SecretStr = SecretStr("")
+    qivo_llm_url: HttpUrl | None = None
+    qivo_llm_model: str = ""
+    qivo_llm_api_key: SecretStr = SecretStr("")
+    qivo_embedding_url: HttpUrl | None = None
+    qivo_embedding_model: str = ""
+    qivo_embedding_api_key: SecretStr = SecretStr("")
