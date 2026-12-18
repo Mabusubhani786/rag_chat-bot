@@ -20,14 +20,14 @@ flowchart LR
     W --> CTRL
     W --> EMB[Private llama.cpp BGE encoder]
     W --> AI[Private llama.cpp Qwen3 candidate]
-    W --> MAIL[Node.js Nodemailer and SMTP]
+    API --> MAIL[Python SMTP activation email]
     REC --> RT[Appwrite Realtime recipient revision]
     RT -. Refetch hint .-> WEB
 ```
 
 FastAPI owns validation, current authorization, admission, transactions and response contracts. Appwrite Auth is the identity authority. TablesDB holds durable Qivo records across 14 application tables and a control table in an independent Appwrite project. Private Cloudinary assets hold exact originals and safe derived files. Render workers process documents and answer questions. The answer model receives bounded, authorized evidence and has no tool access to accounts, storage or networking.
 
-The repository includes the schema migration runner, provider checks, private model adapters and generated OpenAPI contract. Product routes, workers and live provider validation are tracked in the [module plan](IMPLEMENTATION/PLAN.md).
+The repository includes the authentication routes, schema migration runner, provider checks, private model adapters and generated OpenAPI contract. Remaining product routes, workers and live provider validation are tracked in the [module plan](IMPLEMENTATION/PLAN.md).
 
 ## Account access and private data
 
@@ -41,7 +41,7 @@ The repository includes the schema migration runner, provider checks, private mo
 
 | Flow | Data path and completion condition |
 | --- | --- |
-| WF-01/02 Account and recovery | Register pending → enqueue purpose-bound verification → verify latest action → active account → Appwrite session/JWT. Password recovery or session revocation invalidates prior protected access. |
+| WF-01/02 Account and recovery | Register pending → send an expiring temporary password over Python SMTP → prove email ownership → set a permanent password and activate → sign in with Appwrite session/JWT. Refresh issues a new JWT from the existing session. Session revocation invalidates prior access. Password recovery is planned. |
 | WF-03 Admission | Resolve uniform quota policy → reserve against the owner and accepted UTC period → commit operation and receipt atomically → settle or release exactly once. |
 | WF-04–06 Upload and processing | Stage bounded bytes → validate format and privately store exact artifact → commit version and job → scan, parse, chunk with anchors, embed and index → verify and publish one eligible generation. Cancel/delete or a newer worker fence blocks stale publication. |
 | WF-07–09 Question and evidence | Create or reopen owned chat → pin one eligible document's version, indexing generation and embedding revision → reserve question and enqueue → embed query → run filtered vector search → resolve and check canonical chunks → validate model output → publish result and exact citations. |
@@ -54,11 +54,11 @@ The repository includes the schema migration runner, provider checks, private mo
 
 Product routes use `/api/v1`. Public auth actions return generic identity results. Every private route applies the same current-session and owner checks. Paginate list endpoints with an opaque owner-bound cursor. Accept a stable operation key for retried uploads and questions, and reject stale conditional mutations safely. Use typed request, response and error models and stable operation IDs.
 
-FastAPI serves Swagger UI at `/docs` and the live schema at `/openapi.json`. From `backend`, run `uv run --locked python -m app.export_openapi` to regenerate the tracked [OpenAPI 3.1 file](../backend/openapi.json). Add `--check` to check for drift. The current export contains `GET /api/v1/health/live`. The table also lists planned product routes.
+FastAPI serves Swagger UI at `/docs` and the live schema at `/openapi.json`. From `backend`, run `uv run --locked python -m app.export_openapi` to regenerate the tracked [OpenAPI 3.1 file](../backend/openapi.json). Add `--check` to check for drift. The export covers liveness and the [implemented authentication routes](../backend/README.md#4-account-authentication).
 
 | Area | Endpoints relative to `/api/v1` |
 | --- | --- |
-| Account | `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /sessions`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets` |
+| Account | `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /accounts/activate`, `POST /sessions`, `GET /sessions/current`, `POST /sessions/refresh`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets` |
 | Own account controls | `GET/PATCH/DELETE /me`, `POST /me/email-change-requests`, `POST /me/email-change-confirmations`, `POST /me/credential-changes`, `POST /me/consents`, `GET /me/usage`, `GET /me/sessions`, `DELETE /me/sessions/{id}`, `POST /me/session-revocations` |
 | Upload | `POST /upload-intents`, `PUT /upload-intents/{id}/content`, `POST /upload-intents/{id}/complete`, `DELETE /upload-intents/{id}` |
 | Document and evidence | `GET /documents`, `GET/DELETE /documents/{doc}`, `GET /documents/{doc}/versions`, `GET/DELETE /versions/{v}`, `GET /versions/{v}/original`, `GET /versions/{v}/preview`, `POST /versions/{v}/acknowledge`, `POST /versions/{v}/retry`, `POST /versions/{v}/cancel` |

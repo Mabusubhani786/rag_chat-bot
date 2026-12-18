@@ -2,7 +2,7 @@
 
 The [approved checklist](../REQUIREMENTS_REVIEW.md) and [PRD](../PRD.md) set the launch scope and acceptance criteria. All verified active accounts have the same features and limits. The [architecture](../ARCHITECTURE.md), [schema](SCHEMA.md), [task checklist](TASKS.md) and [traceability ledger](TRACEABILITY.md) define implementation and verification.
 
-The migration runner, provider checks, private model adapters and liveness/OpenAPI export are in the repository. The product routes and background workers below are planned. Live Appwrite, Cloudinary, SMTP and model behavior still need staging verification.
+The migration runner, provider checks, private model adapters, liveness, authentication routes and OpenAPI export are in the repository. Remaining product routes and background workers are planned. Live Appwrite, Cloudinary, SMTP and model behavior still need staging verification.
 
 ## Sequence
 
@@ -21,7 +21,7 @@ Routes are relative to `/api/v1`. Each row links to the task that owns the route
 | Module | Required schema and providers | Required API routes |
 | --- | --- | --- |
 | [T01 Foundation](TASKS.md#t01) | `account`, `account_jwt_auth`, independent `control_record`. Verify project permissions, transaction behavior and delivery dependencies. | `GET /health/live` (implemented). |
-| [T02 Authentication](TASKS.md#t02) | `account`, `account_jwt_auth`, `work_item`, `audit_event`. Appwrite Auth manages credentials and sessions. Nodemailer sends verification and recovery email. | `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /sessions`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets`. |
+| [T02 Authentication](TASKS.md#t02) | `account`, `account_jwt_auth`, `work_item`, `audit_event`. Appwrite Auth manages credentials and sessions. Python SMTP sends the temporary activation password. | `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /accounts/activate`, `POST /sessions`, `GET /sessions/current`, `POST /sessions/refresh`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets`. |
 | [T03 Account controls](TASKS.md#t03) | `account`, `account_jwt_auth`, `work_item`, `quota_bucket`, `audit_event`, `control_record`. | `GET /me`, `PATCH /me`, `POST /me/email-change-requests`, `POST /me/email-change-confirmations`, `POST /me/credential-changes`, `POST /me/consents`, `GET /me/usage`, `GET /me/sessions`, `DELETE /me/sessions/{id}`, `POST /me/session-revocations`. |
 | [T04 Upload and library](TASKS.md#t04) | `work_item`, `quota_bucket`, `document`, `document_version`. Private Cloudinary originals. | `POST /upload-intents`, `PUT /upload-intents/{id}/content`, `POST /upload-intents/{id}/complete`, `DELETE /upload-intents/{id}`, `GET /documents`, `GET /documents/{doc}`, `GET /documents/{doc}/versions`, `GET /versions/{v}`. |
 | [T05 Processing and indexing](TASKS.md#t05) | `document`, `document_version`, `evidence_passage`, `work_item`, `quota_bucket`. Private VectorsDB collection, BGE encoder and isolated parsing/OCR. | `POST /versions/{v}/acknowledge`, `POST /versions/{v}/retry`, `POST /versions/{v}/cancel`. T04 reads report processing state and coverage. |

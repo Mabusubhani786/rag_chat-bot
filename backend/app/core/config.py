@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     appwrite_project_id: str = ""
     appwrite_api_key: SecretStr = SecretStr("")
     appwrite_database_id: AppwriteDatabaseId = ""
+    qivo_consent_version: str = "1"
+    qivo_auth_origin: str = ""
+    qivo_secure_cookies: bool = True
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: Annotated[int, Field(ge=1, le=65535)] = 465
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
     cloudinary_url: SecretStr = SecretStr("")
     qivo_llm_url: HttpUrl | None = None
     qivo_llm_model: str = ""

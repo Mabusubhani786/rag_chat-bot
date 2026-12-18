@@ -18,7 +18,7 @@ def tables() -> dict[str, Table]:
 def test_manifest_contains_profile_and_non_secret_session_metadata() -> None:
     schema = tables()
     shared = {"uuid", "created_date", "updated_time", "created_by", "updated_by"}
-    assert len(schema) == 15
+    assert len(schema) == 14
     assert {column.key for column in schema["account"].columns} == {
         "account_name",
         "email",
@@ -32,6 +32,7 @@ def test_manifest_contains_profile_and_non_secret_session_metadata() -> None:
     assert {column.key for column in schema["account_jwt_auth"].columns} == {
         "account_id",
         "appwrite_session_id",
+        "session_started_at",
         "jwt_issued_at",
         "jwt_expires_at",
         "last_activity_at",
@@ -43,18 +44,43 @@ def test_manifest_contains_profile_and_non_secret_session_metadata() -> None:
         not column.required
         for table_id in ("account", "account_jwt_auth")
         for column in schema[table_id].columns
-        if column.key in {"consent_version", "consented_at", "last_activity_at", "reauthenticated_at"}
+        if column.key in {"consent_version", "consented_at", "session_started_at", "last_activity_at", "reauthenticated_at"}
     )
 
 
+@pytest.mark.parametrize("scope", ["--chatbot", "--launch"])
 def test_chatbot_plan_selects_approved_tables(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    scope: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.argv", ["schema", "plan", "--chatbot"])
+    monkeypatch.setattr("sys.argv", ["schema", "plan", scope])
     assert main() == 0
     heading, *entries = capsys.readouterr().out.splitlines()
     assert heading == "Qivo schema v4: 14 tables"
-    assert {entry.split(":", 1)[0] for entry in entries} == tables().keys() - {"governance_record"}
+    assert {entry.split(":", 1)[0] for entry in entries} == {
+        "account",
+        "account_jwt_auth",
+        "quota_bucket",
+        "work_item",
+        "document",
+        "document_version",
+        "evidence_passage",
+        "conversation",
+        "question_turn",
+        "question_attempt",
+        "answer_source",
+        "notification",
+        "notification_signal",
+        "audit_event",
+    }
+
+
+def test_work_items_reuse_the_parent_table_for_action_verifiers() -> None:
+    columns = {column.key: column for column in tables()["work_item"].columns}
+    assert columns["verifier_digest"].type == "varchar"
+    assert columns["verifier_digest"].size == 64
+    assert columns["consumed_at"].type == "datetime"
+    assert not columns["verifier_digest"].required
+    assert not columns["consumed_at"].required
 
 
 def test_all_tables_share_uuid_timestamps_and_system_actor_columns() -> None:
@@ -170,6 +196,54 @@ def test_resume_adds_missing_index_without_recreating_table() -> None:
         assert sync_table(client, ROOT, table, apply=True)
         assert sync_table(client, ROOT, table, apply=True)
     assert len(remote_indexes) == len(table.indexes)
+
+
+@pytest.mark.parametrize(
+    ("table_id", "new_columns"),
+    [
+        ("account_jwt_auth", {"session_started_at"}),
+        ("work_item", {"verifier_digest", "consumed_at"}),
+    ],
+)
+def test_new_nullable_columns_apply_to_existing_tables(table_id: str, new_columns: set[str]) -> None:
+    table = tables()[table_id]
+    columns = {column.key: column for column in table.columns}
+    remote_columns = [
+        column.model_dump(exclude_none=True) | {"status": "available"}
+        for column in table.columns
+        if column.key not in new_columns
+    ]
+    created: set[str] = set()
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            payload = json.loads(request.content)
+            key = payload["key"]
+            assert key in new_columns - created
+            assert request.url.path == f"{ROOT}/{table_id}/columns/{columns[key].type}"
+            assert payload["required"] is False
+            created.add(key)
+            remote_columns.append(payload | {"type": columns[key].type, "status": "available"})
+            return httpx.Response(201, json=remote_columns[-1])
+        assert request.method == "GET"
+        assert request.url.path == f"{ROOT}/{table_id}"
+        return httpx.Response(
+            200,
+            json={
+                "$id": table_id,
+                "$permissions": [],
+                "rowSecurity": False,
+                "enabled": True,
+                "columns": remote_columns,
+                "indexes": [index.model_dump() | {"status": "available"} for index in table.indexes],
+            },
+        )
+
+    with httpx.Client(base_url="https://test.invalid", transport=httpx.MockTransport(handle)) as client:
+        assert not sync_table(client, ROOT, table, apply=False)
+        assert sync_table(client, ROOT, table, apply=True)
+        assert sync_table(client, ROOT, table, apply=False)
+    assert created == new_columns
 
 
 def test_required_uuid_does_not_mutate_populated_tables_without_backfill() -> None:

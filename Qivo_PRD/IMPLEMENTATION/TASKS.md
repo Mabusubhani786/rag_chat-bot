@@ -26,7 +26,7 @@ This checklist follows the [approved requirements](../REQUIREMENTS_REVIEW.md), [
 
 - [ ] Apply/check the account and control scopes in the intended staging projects. Verify runtime read/write scopes, independent control credentials, and empty application table grants apart from intended recipient row access.
 - [ ] Prove TablesDB transactional admission and revision conflicts using synthetic rows. Simulate a lost commit response and confirm that rechecking by operation key resolves the original action.
-- [ ] Verify Appwrite Auth session binding and revocation, Cloudinary private access, and Nodemailer SMTP delivery with approved test accounts. When control state is unavailable, private access must fail closed.
+- [ ] Verify Appwrite Auth session binding and revocation, Cloudinary private access, and Python SMTP delivery with approved test accounts. When control state is unavailable, private resource access must fail closed.
 
 <a id="t02"></a>
 
@@ -34,12 +34,13 @@ This checklist follows the [approved requirements](../REQUIREMENTS_REVIEW.md), [
 
 **Dependencies** — T01. Use the shared private gate from T03 for session-backed actions before enabling them.
 
-**Required schema** — `account` for pending/active state, verification and consent. `account_jwt_auth` for Appwrite session ID, issue/expiry, activity and revocation metadata. `work_item` for purpose-bound action verifiers, expiry and mail delivery. `audit_event` for minimal auth and consent events.
+**Required schema** — `account` for pending/active state, verification and consent. `account_jwt_auth` for Appwrite session ID, original `session_started_at`, JWT issue/expiry, activity and revocation. `work_item` for the purpose-bound `verifier_digest`, expiry, `consumed_at` and mail delivery. `audit_event` for minimal auth and consent events.
 
-**Required APIs** — `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /sessions`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets`.
+**Required APIs** — `POST /accounts`, `POST /accounts/verify`, `POST /accounts/verification-requests`, `POST /accounts/activate`, `POST /sessions`, `GET /sessions/current`, `POST /sessions/refresh`, `DELETE /sessions/current`, `POST /recovery-requests`, `POST /credential-resets`.
 
-- [ ] Register one pending account with the current notice. Queue verification through Nodemailer, store only the action verifier digest and consume the latest valid link once. Verify the 24-hour link, seven-day pending expiry and resend limits of one per minute and five per hour.
-- [ ] Bind sign-in and JWT use to the real Appwrite session. Revoke that session on sign-out. Test wrong credentials and deny pending, suspended or expired accounts. Apply Qivo's 24-hour absolute and 30-minute idle limits.
+- [x] Implement pending registration and Python SMTP activation email. Store the temporary password digest, require a replacement password, and prevent sign-in while verification is pending.
+- [x] Implement Appwrite JWT issue, validation and refresh, plus sign-out and targeted session revocation.
+- [ ] Verify 24-hour temporary password expiry, seven-day pending expiry, resend enforcement and session lifetimes against the live providers.
 - [ ] Return generic signup and recovery results. Verify a 30-minute reset action and revoke older sessions after a successful reset. Cover concurrent requests, replay and failed mail delivery.
 
 <a id="t03"></a>

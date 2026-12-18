@@ -32,6 +32,7 @@
       "columns": [
         {"key": "account_id", "type": "varchar", "required": true, "size": 36},
         {"key": "appwrite_session_id", "type": "varchar", "required": true, "size": 36},
+        {"key": "session_started_at", "type": "datetime", "required": false},
         {"key": "jwt_issued_at", "type": "datetime", "required": true},
         {"key": "jwt_expires_at", "type": "datetime", "required": true},
         {"key": "last_activity_at", "type": "datetime", "required": false},
@@ -88,6 +89,8 @@
         {"key": "target_id", "type": "varchar", "required": false, "size": 36},
         {"key": "operation_key", "type": "varchar", "required": true, "size": 64},
         {"key": "input_digest", "type": "varchar", "required": false, "size": 64},
+        {"key": "verifier_digest", "type": "varchar", "required": false, "size": 64},
+        {"key": "consumed_at", "type": "datetime", "required": false},
         {"key": "state", "type": "varchar", "required": true, "size": 32},
         {"key": "due_at", "type": "datetime", "required": false},
         {"key": "expires_at", "type": "datetime", "required": false},
@@ -109,6 +112,7 @@
         {"key": "i_lease", "type": "key", "columns": ["kind", "state", "lease_until"]},
         {"key": "i_expiry", "type": "key", "columns": ["kind", "state", "expires_at"]},
         {"key": "i_target", "type": "key", "columns": ["owner_id", "kind", "target_id"]},
+        {"key": "i_activation_history", "type": "key", "columns": ["owner_id", "kind", "created_date"]},
         {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
       ]
     },
@@ -328,32 +332,6 @@
         {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
       ],
       "indexes": [
-        {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
-      ]
-    },
-    {
-      "id": "governance_record",
-      "permissions": [],
-      "row_security": false,
-      "columns": [
-        {"key": "kind", "type": "varchar", "required": true, "size": 32},
-        {"key": "subject_id", "type": "varchar", "required": true, "size": 36},
-        {"key": "state", "type": "varchar", "required": true, "size": 32},
-        {"key": "requested_by", "type": "varchar", "required": false, "size": 36},
-        {"key": "approved_by", "type": "varchar", "required": false, "size": 36},
-        {"key": "effective_at", "type": "datetime", "required": false},
-        {"key": "expires_at", "type": "datetime", "required": false},
-        {"key": "rev", "type": "integer", "required": true},
-        {"key": "record_info", "type": "text", "required": false},
-        {"key": "uuid", "type": "varchar", "required": true, "size": 36},
-        {"key": "created_date", "type": "datetime", "required": true},
-        {"key": "updated_time", "type": "datetime", "required": true},
-        {"key": "created_by", "type": "varchar", "required": false, "size": 120, "default": "system"},
-        {"key": "updated_by", "type": "varchar", "required": false, "size": 120, "default": "system"}
-      ],
-      "indexes": [
-        {"key": "i_subject", "type": "key", "columns": ["kind", "subject_id", "state"]},
-        {"key": "i_effective", "type": "key", "columns": ["kind", "state", "effective_at"]},
         {"key": "u_uuid", "type": "unique", "columns": ["uuid"]}
       ]
     },

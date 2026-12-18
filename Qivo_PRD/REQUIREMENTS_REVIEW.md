@@ -10,7 +10,7 @@ See the [PRD](PRD.md) for full acceptance criteria, the [architecture](ARCHITECT
 
   Correction —
 
-- [x] **2. Signup, verification and consent.** Register with email and password, accept the current notice, and activate only after confirming the latest single-use email link. Verification expires in 24 hours, pending signup expires in seven days, and resend is limited to one per minute and five per hour.
+- [x] **2. Signup, verification and consent.** Register with email and accept the current notice. Verify the latest temporary password delivered through Python SMTP, then choose a new password to activate the account before sign-in. The temporary password expires in 24 hours and can complete activation once. Pending signup expires in seven days. Resend is limited to one per minute and five per hour.
 
   PRD coverage — FR-ACC-01, FR-ACC-02, FR-SEC-04.
 

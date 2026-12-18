@@ -31,8 +31,8 @@ Identifiers are retained for the requirements that remain in the chatbot scope. 
 
 | ID | Requirement | Acceptance |
 | --- | --- | --- |
-| FR-ACC-01 | Register a private account. | Normalize email, validate password and record the accepted notice version. A repeated request produces one pending account and a generic response. |
-| FR-ACC-02 | Verify email. | Deliver the link through Qivo's transactional email service. The latest link is single use, expires in 24 hours and is replaced on resend. Pending accounts expire after seven days. |
+| FR-ACC-01 | Register a private account. | Normalize email and record the accepted notice version. A repeated request produces one pending account and a generic response. Require the permanent password during activation. |
+| FR-ACC-02 | Verify email. | Deliver a temporary password through Python SMTP. It expires in 24 hours, is replaced on resend and can complete activation once. Verify the temporary password and require a different permanent password before issuing a session. Pending accounts expire after seven days. |
 | FR-ACC-03 | Sign in and out. | Verified active accounts receive an Appwrite session. Sign-out revokes the session. Wrong credentials receive a generic error. |
 | FR-ACC-04 | Recover credentials. | Generic recovery responses; verified reset action expires in 30 minutes and revokes older sessions on success. |
 | FR-ACC-05 | Manage own account details. | Update allowed profile fields. Changing email or credentials requires recent reauthentication, and email replacement requires verification of the new address. |

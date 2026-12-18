@@ -265,8 +265,9 @@ def main() -> int:
         help="Print offline schema, compare live, or create missing schema",
     )
     scope = parser.add_mutually_exclusive_group()
-    scope.add_argument("--launch", action="store_true", help="Select all 15 planned application tables")
-    scope.add_argument("--chatbot", action="store_true", help="Select the approved chatbot application tables")
+    scope.add_argument(
+        "--chatbot", "--launch", action="store_true", help="Select all approved chatbot application tables"
+    )
     scope.add_argument("--control", action="store_true", help="Select the independent control table")
     scope.add_argument("--table", help="Select one planned application table by ID")
     args = parser.parse_args()
@@ -274,14 +275,12 @@ def main() -> int:
         manifest = Manifest.model_validate_json(MANIFEST.read_bytes())
         if args.control:
             tables = manifest.control
-        elif args.launch:
-            tables = manifest.application
         elif args.chatbot:
-            tables = [table for table in manifest.application if table.id != "governance_record"]
+            tables = manifest.application
         elif args.table:
             tables = [table for table in manifest.application if table.id == args.table]
             if not tables:
-                raise SchemaError("Unknown application table; use plan --launch to list table IDs")
+                raise SchemaError("Unknown application table; use plan --chatbot to list table IDs")
         else:
             tables = [table for table in manifest.application if table.id in {"account", "account_jwt_auth"}]
         print(f"Qivo schema v{manifest.version}: {len(tables)} tables")

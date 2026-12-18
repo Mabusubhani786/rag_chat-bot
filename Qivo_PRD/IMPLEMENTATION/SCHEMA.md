@@ -1,6 +1,6 @@
 # Qivo RAG chatbot schema
 
-The [v4 manifest](../../backend/app/migrations/schema_v4.json) is the physical column and index reference. The chatbot uses **14 application tables** from that manifest, including the two account tables and the inbox, plus **one independent control table**. Preview the full application scope with `plan --chatbot`, use `--table <table_id>` for staged rollout, and use `--control` for the independent project. The default scope selects the account tables. The broader `--launch` preset includes `governance_record` from the earlier design, outside the chatbot scope.
+The [v4 manifest](../../backend/app/migrations/schema_v4.json) is the physical column and index reference. It contains **14 application tables** and **one independent control table**. Preview the application scope with `plan --chatbot` or its `--launch` alias. Use `--table <table_id>` for staged rollout and `--control` for the independent project. The default scope selects the account tables. The legacy `governance_record` has been removed from the manifest. The additive runner leaves any deployed legacy table in place.
 
 The [module inventory](PLAN.md#module-schema-and-api-inventory) lists which tables each API module needs. The [task checklist](TASKS.md) maps those tables to fields, access patterns, worker operations and acceptance checks.
 
@@ -19,9 +19,9 @@ The [module inventory](PLAN.md#module-schema-and-api-inventory) lists which tabl
 | Table | Responsibility | Key access paths |
 | --- | --- | --- |
 | `account` | Owned profile, normalized email, verification, state and accepted notice version/time. Appwrite Auth owns credentials. | Auth user ID as row key and unique email. |
-| `account_jwt_auth` | Provider session ID, JWT issue/expiry, last activity, latest reauthentication and revocation time. | Unique session ID and index by parent account ID. |
+| `account_jwt_auth` | Provider session ID, original session start, JWT issue/expiry, last activity, latest reauthentication and revocation time. | Unique session ID and index by parent account ID. |
 | `quota_bucket` | Owner/day and permanent allowance counters, reservations and active work slots. | Unique owner and bucket. |
-| `work_item` | Upload intent, processing and answer jobs, account-action verifier, delivery work and deletion receipt. Bound fields by work kind and use safe opaque references. | Unique operation key and indexes for claim time, expiry, lease and owned target. |
+| `work_item` | Upload intent, processing and answer jobs, account-action verifier, delivery work and deletion receipt. `verifier_digest` stores a digest for a verified action or receipt. `consumed_at` records one-time action consumption. | Unique operation key and indexes for claim time, expiry, lease and owned target. |
 | `document` | Logical owned source and current eligible version. | Owner/state/time index and title search. |
 | `document_version` | Immutable file checksum, name, size, processing state and eligible generation. `version_info` holds protected Cloudinary IDs, coverage and preview metadata. | Unique owner/document/sequence; owner-qualified checksum and library filters. |
 | `evidence_passage` | Canonical chunk text and exact locator. Use `source_info` for source spans, token count, OCR marker and chunking revision. The row ID is the canonical chunk reference. | Unique owner/version/generation/ordinal. Full-text search can supplement vector retrieval. |
@@ -34,7 +34,9 @@ The [module inventory](PLAN.md#module-schema-and-api-inventory) lists which tabl
 | `audit_event` | Minimal consent, security and deletion outcomes. | Time, subject reference and expiry filters. |
 | `control_record` | Append-only restrictions, current target state and latest watermark. Store in the independent Appwrite control project. | deterministic target rows and a kind/sequence replay index. |
 
-Keep bounded metadata with its parent when ownership and lifetime match. The added consent and session tracking columns are nullable for existing rows. Require recorded current consent before private use. Before enforcing idle limits, either initialize the activity timestamp from trusted session state or require a new sign-in. A missing reauthentication timestamp cannot authorize a sensitive update. Preserve exact version/locator metadata for citations, and keep independently queried source dependencies in their own rows.
+Keep bounded metadata with its parent when ownership and lifetime match. Populate `session_started_at` from trusted Appwrite session state and preserve it through JWT renewal so the 24-hour limit uses the original start. Enforce idle expiry using `last_activity_at`. For existing rows with missing state, establish that state from trusted session data or require a new sign-in. Require current consent and a recorded recent reauthentication for sensitive changes.
+
+Validate work rows by kind. For verification, reset and email change, require the matching purpose, digest and expiry, then set `consumed_at` on the first successful use. Resend supersedes the previous action. Receipt status checks use the receipt's expiry and verifier without consuming it. Use `input_digest` for operation replay comparison. Keep raw secrets out of `work_info`.
 
 ## Derived vector collection
 
@@ -47,7 +49,7 @@ Create an Appwrite VectorsDB collection for each active embedding revision. The 
 | `metadata.chunk_id` | Canonical TablesDB `evidence_passage` row ID. |
 | `metadata.owner_id`, `metadata.scope_key` | Opaque owner reference and a stable key for the exact version/generation pair. Use both for search filtering. Inputs come from the backend-authorized scope. |
 
-Record the chunking revision, model revision, collection, number of indexed chunks and generation completeness in `document_version.version_info`. Freeze the eligible generation/model reference in `question_attempt.scope_snapshot`. Never answer from a candidate whose canonical owner, version or generation differs. Vector records are derived private data and follow the source's deletion and recovery policy.
+Record protected Cloudinary asset IDs, coverage, chunking revision, embedding revision, collection and generation completeness in `document_version.version_info`. Write exactly one document ID, version ID, generation and embedding revision to `question_attempt.scope_snapshot` at acceptance. Check candidate ownership, version and generation against the canonical chunk before generating an answer. Vector records are derived private data and follow the source's deletion and recovery policy.
 
 ## Database read and write permissions
 
